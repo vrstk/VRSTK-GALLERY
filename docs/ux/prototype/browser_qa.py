@@ -4,10 +4,13 @@ Run from any directory: python docs/ux/prototype/browser_qa.py
 Requires Python Playwright and installed browser binaries.
 """
 import argparse
+import os
 import hashlib
 import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+
+AXE_PATH = os.environ.get('UX_AXE_PATH')
 
 HERE = Path(__file__).resolve().parent
 HTML = HERE / "index.html"
@@ -59,7 +62,10 @@ def main():
     parser.add_argument("--browser", choices=["all", "chromium", "firefox", "webkit"], default="all")
     parser.add_argument("--chromium-executable", help="Optional installed Chromium executable path")
     parser.add_argument("--output", type=Path, default=Path("browser-qa-report.json"))
+    parser.add_argument('--evidence-dir', type=Path, default=Path('ux-qa-evidence'))
     args = parser.parse_args()
+    args.evidence_dir.mkdir(parents=True, exist_ok=True)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
     blob = git_blob(HTML.read_bytes())
     if blob != DATA["sourceBlob"]:
         raise SystemExit(f"Snapshot mismatch: expected {DATA['sourceBlob']}, got {blob}.")
@@ -111,13 +117,44 @@ def main():
                     except Exception as exc:
                         entry.update(status="FAIL", reason=str(exc))
                     engine["tests"].append(entry)
+                    for variant in ["A", "B"]:
+                        for n in [2, 5, 13, 15, 23, 30, 37, 38, 44]:
+                            entry = {"viewport": [width, height], "variant": variant,
+                                     "case": "accessibility", "route": f"UX{n:02d}"}
+                            errors.clear()
+                            external.clear()
+                            try:
+                                steps = next(steps for target, steps in DATA["paths"] if target == n)
+                                run_case(page, variant, n, steps)
+                                page.screenshot(path=str(args.evidence_dir / f"{name}-{width}x{height}-{variant}-UX{n:02d}.png"), full_page=True)
+                                if not AXE_PATH:
+                                    raise RuntimeError("UX_AXE_PATH missing; accessibility not tested")
+                                page.add_script_tag(path=AXE_PATH)
+                                audit = page.evaluate("""async () => await axe.run(document, {
+                                  runOnly: {type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa']}
+                                })""")
+                                entry["violations"] = [{"id": v["id"], "impact": v["impact"],
+                                    "description": v["description"], "nodes": [
+                                      {"target": node["target"], "failureSummary": node.get("failureSummary")}
+                                      for node in v["nodes"]]} for v in audit["violations"]]
+                                assert not errors, errors
+                                assert not external, external
+                                entry["status"] = "FAIL" if entry["violations"] else "PASS"
+                            except Exception as exc:
+                                entry.update(status="FAIL", reason=str(exc), errors=list(errors))
+                            engine["tests"].append(entry)
                     page.close()
             finally:
                 browser.close()
             engine["status"] = "PASS" if all(t["status"] == "PASS" for t in engine["tests"]) else "FAIL"
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     for engine in result["engines"]:
-        print(engine["engine"], engine["status"], sum(t["status"] == "PASS" for t in engine["tests"]), "/", len(engine["tests"]))
+        print(engine["engine"], engine["status"], sum(t["status"] == "PASS" for t in engine["tests"]), "/", len(engine["tests"]), flush=True)
+        for t in engine["tests"]:
+            if t["status"] != "PASS":
+                print("UX_QA_FAIL", json.dumps(t, ensure_ascii=False), flush=True)
+        if engine.get("reason"):
+            print("UX_QA_BLOCKER", engine["reason"], flush=True)
     return 0 if all(e["status"] == "PASS" for e in result["engines"]) else 1
 
 if __name__ == "__main__":
