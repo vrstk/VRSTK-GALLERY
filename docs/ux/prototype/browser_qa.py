@@ -56,6 +56,16 @@ def run_case(page, variant, n, steps):
     route(page, n)
     geometry = overflow_info(page)
     assert geometry["scrollWidth"] <= geometry["width"] + 1, "horizontal overflow: " + json.dumps(geometry, ensure_ascii=False)
+    labels = page.evaluate("""() => [...document.querySelectorAll('#nav button, #bar .brand')].filter(e => e.getClientRects().length).map(e => ({
+      text: e.textContent.trim(), width: e.clientWidth, scrollWidth: e.scrollWidth,
+      height: e.getBoundingClientRect().height, wrap: getComputedStyle(e).overflowWrap,
+      wordBreak: getComputedStyle(e).wordBreak, whiteSpace: getComputedStyle(e).whiteSpace,
+      isButton: e.tagName === 'BUTTON'
+    }))""")
+    invalid = [e for e in labels if e["scrollWidth"] > e["width"] + 1
+               or e["wrap"] != "normal" or e["wordBreak"] != "normal"
+               or (e["isButton"] and (e["whiteSpace"] != "nowrap" or e["height"] < 48))]
+    assert not invalid, "navigation label geometry: " + json.dumps(invalid, ensure_ascii=False)
 
 def keyboard_case(page):
     page.goto(HTML.as_uri(), wait_until="load")
