@@ -27,10 +27,22 @@ def route(page, n):
     actual = page.locator("#screen > small").first.inner_text(timeout=3000)
     assert actual.startswith(f"UX{n:02d} /"), actual
 
-def no_overflow(page):
+def overflow_info(page):
     return page.evaluate("""() => {
       const root = document.documentElement;
-      return root.scrollWidth <= root.clientWidth + 1;
+      const width = root.clientWidth;
+      const offenders = [...document.querySelectorAll('body *')].filter(e => {
+        if (!e.getClientRects().length) return false;
+        const r = e.getBoundingClientRect();
+        return r.right > width + 1 || r.left < -1;
+      }).slice(0, 15).map(e => ({
+        tag: e.tagName, id: e.id, cls: typeof e.className === 'string' ? e.className : '',
+        text: (e.textContent || '').trim().slice(0, 100),
+        width: Math.round(e.getBoundingClientRect().width),
+        right: Math.round(e.getBoundingClientRect().right),
+        scrollWidth: e.scrollWidth, clientWidth: e.clientWidth
+      }));
+      return {width, scrollWidth: root.scrollWidth, offenders};
     }""")
 
 def run_case(page, variant, n, steps):
@@ -42,7 +54,8 @@ def run_case(page, variant, n, steps):
     for label in steps:
         click(page, label)
     route(page, n)
-    assert no_overflow(page), "horizontal overflow"
+    geometry = overflow_info(page)
+    assert geometry["scrollWidth"] <= geometry["width"] + 1, "horizontal overflow: " + json.dumps(geometry, ensure_ascii=False)
 
 def keyboard_case(page):
     page.goto(HTML.as_uri(), wait_until="load")
@@ -105,6 +118,10 @@ def main():
                                 entry["status"] = "PASS"
                             except Exception as exc:
                                 entry.update(status="FAIL", reason=str(exc), errors=list(errors))
+                                try:
+                                    page.screenshot(path=str(args.evidence_dir / f"FAIL-{name}-{width}x{height}-{variant}-UX{n:02d}.png"), full_page=True)
+                                except Exception as screenshot_error:
+                                    entry["screenshot_error"] = str(screenshot_error)
                             engine["tests"].append(entry)
                     entry = {"viewport": [width, height], "case": "keyboard_enter_escape_focus"}
                     errors.clear()
