@@ -1,0 +1,69 @@
+name: UI Design Visual QA
+on:
+  push:
+    branches:
+      - phase-05/ui-design
+    paths:
+      - 'docs/design/*.html'
+      - 'docs/design/UI-QA-MANIFEST-v0.4.0.json'
+      - 'docs/design/ui_render_qa.py'
+      - '.github/workflows/ui-design-visual-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ui-design-visual-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/phase-05/ui-design'
+    name: UI QA / ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install isolated browser QA dependencies
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: Install pinned Fira fonts for QA only
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/share/fonts/vrstk-ui-qa" ui-qa-evidence/font-provenance
+          base="https://raw.githubusercontent.com/google/fonts/4662aa00aa3cbe69de11428b65ead922c2ab9683/ofl"
+          dest="$HOME/.local/share/fonts/vrstk-ui-qa"
+          for weight in Regular Medium Bold ExtraBold; do
+            curl --fail --silent --show-error --location --retry 3 "$base/firasans/FiraSans-$weight.ttf" -o "$dest/FiraSans-$weight.ttf"
+          done
+          curl --fail --silent --show-error --location --retry 3 "$base/firacode/FiraCode%5Bwght%5D.ttf" -o "$dest/FiraCode-variable.ttf"
+          for family in firasans firacode; do
+            curl --fail --silent --show-error --location --retry 3 "$base/$family/OFL.txt" -o "ui-qa-evidence/font-provenance/$family-OFL.txt"
+            curl --fail --silent --show-error --location --retry 3 "$base/$family/METADATA.pb" -o "ui-qa-evidence/font-provenance/$family-METADATA.pb"
+          done
+          printf '%s\n' "$base" > ui-qa-evidence/font-provenance/source.txt
+          sha256sum "$dest"/*.ttf > ui-qa-evidence/font-provenance/sha256.txt
+          fc-cache -f
+          fc-scan --format '%{family} | %{style} | %{weight}\n' "$dest"/*.ttf | tee ui-qa-evidence/font-provenance/font-scan.txt
+          fc-match 'Fira Sans' --format '%{family}\n' | grep -Fx 'Fira Sans'
+          fc-match 'Fira Code' --format '%{family}\n' | grep -Fx 'Fira Code'
+      - name: Render pinned design boards and capture evidence
+        run: |
+          python -m py_compile docs/design/ui_render_qa.py
+          python docs/design/ui_render_qa.py --browser ${{ matrix.browser }} --screenshots --output ui-qa-evidence/report.json
+      - name: Upload reports and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-qa-${{ matrix.browser }}-${{ github.run_attempt }}
+          path: ui-qa-evidence/
+          if-no-files-found: warn
+          retention-days: 7
