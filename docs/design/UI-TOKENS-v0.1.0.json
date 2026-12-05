@@ -1,0 +1,173 @@
+{
+  "schema": "vrstk.gallery.ui.tokens/0.1.0",
+  "status": "proposal",
+  "brand": {
+    "black": "#09090B",
+    "graphite": "#18181B",
+    "gray": "#A1A1AA",
+    "white": "#FAFAFA",
+    "yellow": "#FACC15"
+  },
+  "themes": {
+    "light": {
+      "background": "#FAFAFA",
+      "surface": "#FFFFFF",
+      "surfaceContainer": "#F4F4F5",
+      "surfaceElevated": "#E4E4E7",
+      "onBackground": "#18181B",
+      "onSurface": "#18181B",
+      "onSurfaceMuted": "#52525B",
+      "outline": "#71717A",
+      "primary": "#FACC15",
+      "onPrimary": "#09090B",
+      "primaryOutline": "#713F12",
+      "primaryText": "#713F12",
+      "selectedContainer": "#FEF3C7",
+      "onSelected": "#18181B",
+      "focus": "#713F12",
+      "error": "#B91C1C",
+      "success": "#166534",
+      "warning": "#854D0E",
+      "info": "#1D4ED8",
+      "onError": "#FFFFFF",
+      "scrim": "#09090B"
+    },
+    "dark": {
+      "background": "#09090B",
+      "surface": "#18181B",
+      "surfaceContainer": "#27272A",
+      "surfaceElevated": "#323236",
+      "onBackground": "#FAFAFA",
+      "onSurface": "#FAFAFA",
+      "onSurfaceMuted": "#A1A1AA",
+      "outline": "#A1A1AA",
+      "primary": "#FACC15",
+      "onPrimary": "#09090B",
+      "primaryOutline": "#09090B",
+      "primaryText": "#FACC15",
+      "selectedContainer": "#3F3107",
+      "onSelected": "#FAFAFA",
+      "focus": "#FACC15",
+      "error": "#FCA5A5",
+      "success": "#86EFAC",
+      "warning": "#FDE68A",
+      "info": "#93C5FD",
+      "onError": "#450A0A",
+      "scrim": "#09090B"
+    }
+  },
+  "typography": {
+    "family": "Fira Sans",
+    "mono": "Fira Code",
+    "logo": {
+      "sizeSp": 24,
+      "weight": 800
+    },
+    "display": {
+      "sizeSp": 32,
+      "lineSp": 40,
+      "weight": 700
+    },
+    "heading": {
+      "sizeSp": 24,
+      "lineSp": 32,
+      "weight": 700
+    },
+    "title": {
+      "sizeSp": 20,
+      "lineSp": 28,
+      "weight": 500
+    },
+    "body": {
+      "sizeSp": 16,
+      "lineSp": 24,
+      "weight": 400
+    },
+    "bodySmall": {
+      "sizeSp": 14,
+      "lineSp": 20,
+      "weight": 400
+    },
+    "label": {
+      "sizeSp": 14,
+      "lineSp": 20,
+      "weight": 500
+    },
+    "navLabel": {
+      "sizeSp": 12,
+      "lineSp": 16,
+      "weight": 500
+    },
+    "caption": {
+      "sizeSp": 12,
+      "lineSp": 16,
+      "weight": 400
+    },
+    "technical": {
+      "family": "Fira Code",
+      "sizeSp": 12,
+      "lineSp": 18,
+      "weight": 400
+    }
+  },
+  "spacingDp": [
+    0,
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    32,
+    40,
+    48,
+    64
+  ],
+  "radiusDp": {
+    "small": 8,
+    "medium": 12,
+    "large": 16,
+    "sheet": 24,
+    "full": 999
+  },
+  "strokeDp": {
+    "outline": 1,
+    "focus": 2
+  },
+  "sizeDp": {
+    "touchMin": 48,
+    "icon": 24,
+    "smallIcon": 16,
+    "appBarMin": 64,
+    "navBarMin": 80,
+    "fabMin": 56,
+    "gridGap": 4,
+    "contentPaddingCompact": 16,
+    "contentPaddingExpanded": 24
+  },
+  "layout": {
+    "compactMaxExclusiveDp": 600,
+    "mediumMaxExclusiveDp": 840,
+    "expandedMinDp": 840,
+    "gridMinTileDp": 96,
+    "gridColumnsDefaultCompact": 3,
+    "gridColumnsDefaultMedium": 4,
+    "gridColumnsDefaultExpanded": 6,
+    "gridAuto": "fit based on actual content width and density; clamp when large text/insets",
+    "nav": "B: four destinations + separate Add; rail candidate at expanded width"
+  },
+  "motionMs": {
+    "short": 120,
+    "standard": 200,
+    "emphasis": 300,
+    "reduced": 0
+  },
+  "notes": [
+    "dp/sp are Android design units, not browser CSS px.",
+    "No dynamic wallpaper colors by default; system theme follows light/dark.",
+    "Status roles are proposed supporting colors, not additional brand accents.",
+    "Disabled controls retain legible label and explicit reason where needed; no alpha-only semantic.",
+    "Focus ring contrasting adjacent surfaces, dual ring if required.",
+    "Actual font assets, device metrics and full component-state accessibility remain unverified."
+  ]
+}
