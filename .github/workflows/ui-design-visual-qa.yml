@@ -53,8 +53,20 @@ jobs:
           sha256sum "$dest"/*.ttf > ui-qa-evidence/font-provenance/sha256.txt
           fc-cache -f
           fc-scan --format '%{family} | %{style} | %{weight}\n' "$dest"/*.ttf | tee ui-qa-evidence/font-provenance/font-scan.txt
-          fc-match 'Fira Sans' --format '%{family}\n' | grep -Fx 'Fira Sans'
-          fc-match 'Fira Code' --format '%{family}\n' | grep -Fx 'Fira Code'
+          # Fontconfig can return comma-separated aliases for variable fonts.
+          # Require the intended family among aliases AND the pinned installed file.
+          for family in 'Fira Sans' 'Fira Code'; do
+            match="$(fc-match --format '%{family}|%{file}' "$family")"
+            printf '%s: %s\n' "$family" "$match" | tee -a ui-qa-evidence/font-provenance/font-match.txt
+            aliases="${match%%|*}"
+            file="${match#*|}"
+            printf '%s\n' "$aliases" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -Fx "$family"
+            case "$file" in
+              "$dest"/FiraSans-*.ttf) test "$family" = 'Fira Sans' ;;
+              "$dest"/FiraCode-variable.ttf) test "$family" = 'Fira Code' ;;
+              *) echo "Unexpected font file: $file" >&2; exit 1 ;;
+            esac
+          done
       - name: Render pinned design boards and capture evidence
         run: |
           python -m py_compile docs/design/ui_render_qa.py
