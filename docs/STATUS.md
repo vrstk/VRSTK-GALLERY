@@ -100,3 +100,7 @@ Added ADDITIONAL-STATES (30 pairs/60 frames, b4d66c4), SETTINGS-DETAIL (34 ST in
 ## 2026-12-05 — PHASE 05.3b visual QA authorization
 
 Owner explicitly authorized creation and execution of GitHub Actions exclusively for visual QA in phase-05/ui-design: Chromium, Firefox, WebKit, adaptive layout, overflow, actual Fira Sans/Fira Code, evidence, confirmed fixes and repeat QA, UI DESIGN v1.0 candidate for approval. Main and approved UX prototype frozen; no Android code, APK build or publication. This permission does not waive pending native/manual gates or constitute final UI approval.
+
+## 2026-12-05 — UI QA #1 setup failure / #2 queued
+
+Owner authorization recorded 1d9d10a. Run #1 47493132348: all three browser installations PASS, font setup FAIL, render skipped, 0/90 cases executed; font-provenance archives uploaded, no screenshots. Chromium logs show all five fonts scanned; Fira Code has alias list, exact-line family match fails after Fira Sans. Workflow-only fix cd03bd7 matches exact family within alias list and verifies pinned file path, retains canvas/CDP checks and all layout assertions. Run #2 47495581070 queued. Report UI-VISUAL-QA-RUN-01.md (b2d4f8a09749ca580441ad769ce86b8c7c266eba). Manifest and boards unchanged. Main and approved UX unchanged; PHASE 05.3b pending actual browser results, no Android code/APK/publish.
