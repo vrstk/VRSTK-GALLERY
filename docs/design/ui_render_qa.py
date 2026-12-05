@@ -22,7 +22,7 @@ def blob(path):
 GEOMETRY = """() => {
   const root = document.documentElement;
   const selectors = ['.screen','.body','.content','.onboarding','.sheet',
-                     '.viewer-controls','.actions','.navigation','.component-card'];
+                     '.viewer-controls','.actions','.navigation','.component-card','.onboard-footer'];
   const bad = [];
   for (const e of document.querySelectorAll(selectors.join(','))) {
     if (!e.getClientRects().length) continue;
@@ -38,8 +38,25 @@ GEOMETRY = """() => {
       route:e.closest('figure')?.dataset.route || e.closest('figure')?.dataset.panel,
       variant:e.closest('figure')?.dataset.variant,theme:e.closest('figure')?.dataset.theme,
       client:e.clientHeight,scroll:e.scrollHeight}));
+  // Geometry within each mockup, not the host review viewport (wide frames may scroll).
+  const required = [];
+  for (const f of document.querySelectorAll('figure[data-route="UX01"],figure[data-route="UX23"]')) {
+    if (!f.dataset.width || f.dataset.variant) continue;
+    const screen=f.querySelector('.screen'), frame=screen.getBoundingClientRect();
+    const nodes=f.dataset.route==='UX01'
+      ? [...f.querySelectorAll('.onboard-footer .onboard-actions .control')]
+      : [...f.querySelectorAll('.actions .confirm-summary,.actions .button.primary')];
+    const visible=nodes.length===2 && nodes.every(e=>{
+      const r=e.getBoundingClientRect();
+      return r.width>0 && r.height>0 && r.left>=frame.left-1 && r.right<=frame.right+1
+        && r.top>=frame.top-1 && r.bottom<=frame.bottom+1
+        && (!e.closest('.onboarding') && !e.closest('.body'));
+    });
+    required.push({route:f.dataset.route,theme:f.dataset.theme,width:f.dataset.width,
+      labels:nodes.map(e=>e.textContent.trim()),visible});
+  }
   return {root:{client:root.clientWidth,scroll:root.scrollWidth},
-          count:document.querySelectorAll('figure').length,bad,vertical};
+          count:document.querySelectorAll('figure').length,bad,vertical,required};
 }"""
 
 def actual_fonts(page, context):
@@ -160,6 +177,11 @@ def main():
                             assert g["root"]["scroll"]<=g["root"]["client"]+2, "board overflow"
                             assert not g["bad"], "internal horizontal overflow"
                             assert not g["vertical"], "fixed frame vertical overflow"
+                            assert all(r["visible"] for r in g["required"]), "required action/summary not visible in frame"
+                            if b["file"].startswith("CORE-SCREENS-"):
+                                assert len(g["required"])==3, "missing onboarding cases"
+                            elif b["file"].startswith("FUNCTIONAL-STORAGE-TRANSFER-"):
+                                assert len(g["required"])==6, "missing transfer confirmation cases"
                             assert not blocked, "unexpected external network"
                             assert not errors, "page error"
                             case["status"]="PASS"
