@@ -33,8 +33,13 @@ GEOMETRY = """() => {
                 cls:e.className,client:e.clientWidth,scroll:e.scrollWidth});
     }
   }
+  const vertical = [...document.querySelectorAll('.screen')].filter(e =>
+      e.getClientRects().length && e.scrollHeight > e.clientHeight + 2).map(e => ({
+      route:e.closest('figure')?.dataset.route || e.closest('figure')?.dataset.panel,
+      variant:e.closest('figure')?.dataset.variant,theme:e.closest('figure')?.dataset.theme,
+      client:e.clientHeight,scroll:e.scrollHeight}));
   return {root:{client:root.clientWidth,scroll:root.scrollWidth},
-          count:document.querySelectorAll('figure').length,bad};
+          count:document.querySelectorAll('figure').length,bad,vertical};
 }"""
 
 def actual_fonts(page, context):
@@ -60,6 +65,31 @@ def actual_fonts(page, context):
     cdp.detach()
     return out
 
+FONT_PROBE = """async () => {
+  await document.fonts.ready;
+  const canvas = document.createElement('canvas');
+  canvas.width=1024; canvas.height=100;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  const sample='VRSTK Gallery — Кириллица 0123456789';
+  function paint(font) {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.font=font; ctx.fillStyle='#000'; ctx.fillText(sample,4,65);
+    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    let h=2166136261;
+    for(let i=3;i<pixels.length;i+=4) h=Math.imul(h^pixels[i],16777619)>>>0;
+    return {hash:h,width:ctx.measureText(sample).width};
+  }
+  const specs=[['Fira Sans',400],['Fira Sans',500],['Fira Sans',700],
+               ['Fira Sans',800],['Fira Code',400]];
+  return specs.map(([family,weight])=>{
+    const f=weight+' 32px ';
+    const a=paint(f+'"'+family+'", serif'), b=paint(f+'"'+family+'", monospace');
+    const serif=paint(f+'serif'), mono=paint(f+'monospace');
+    return {family,weight,serifFallback:a,monoFallback:b,serif,mono,
+      match:a.hash===b.hash && a.hash!==serif.hash && a.hash!==mono.hash};
+  });
+}"""
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--browser", choices=["all","chromium","firefox","webkit"],default="all")
@@ -81,7 +111,7 @@ def main():
     with sync_playwright() as p:
         engines = ["chromium","firefox","webkit"] if args.browser=="all" else [args.browser]
         for name in engines:
-            entry = {"name":name,"cases":[],"status":"NOT_RUN","fonts":{}}
+            entry = {"name":name,"cases":[],"status":"NOT_RUN","fonts":{},"font_probe":[],"font_status":"NOT_RUN"}
             report["engines"].append(entry)
             try:
                 opts = {"headless":True}
@@ -114,17 +144,22 @@ def main():
                             page.evaluate("document.fonts.ready")
                             g = page.evaluate(GEOMETRY)
                             case["geometry"] = g
-                            assert g["count"]==b["frames"], "figure count mismatch"
-                            assert g["root"]["scroll"]<=g["root"]["client"]+2, "board overflow"
-                            assert not g["bad"], "internal horizontal overflow"
+                            if width==1800 and not entry["font_probe"]:
+                                entry["font_probe"] = page.evaluate(FONT_PROBE)
+                                print("UI_FONT_PROBE",name,json.dumps(entry["font_probe"],ensure_ascii=False),flush=True)
                             if width==1800 and name=="chromium":
                                 entry["fonts"][b["file"]] = actual_fonts(page,context)
+                                print("UI_PLATFORM_FONTS",b["file"],json.dumps(entry["fonts"][b["file"]],ensure_ascii=False),flush=True)
                             if width==1800 and args.screenshots:
                                 figures = page.locator("figure")
                                 for i in range(figures.count()):
                                     f = figures.nth(i)
                                     target = evidence / f"{name}-{Path(b['file']).stem}-{i+1:03d}.png"
                                     f.screenshot(path=str(target))
+                            assert g["count"]==b["frames"], "figure count mismatch"
+                            assert g["root"]["scroll"]<=g["root"]["client"]+2, "board overflow"
+                            assert not g["bad"], "internal horizontal overflow"
+                            assert not g["vertical"], "fixed frame vertical overflow"
                             assert not blocked, "unexpected external network"
                             assert not errors, "page error"
                             case["status"]="PASS"
@@ -138,13 +173,20 @@ def main():
             finally:
                 browser.close()
             print(name,entry["status"],sum(c["status"]=="PASS" for c in entry["cases"]),"/",len(entry["cases"]),flush=True)
-    chromium = next((e for e in report["engines"] if e["name"]=="chromium"),None)
-    if chromium and chromium["fonts"]:
-        observed = {family:[] for family in MANIFEST["fontFamilies"]}
-        for sample in chromium["fonts"].values():
-            for family, rows in sample.items():
-                observed[family].extend(rows)
-        report["font_status"] = "PASS" if all(rows and all(r["match"] for r in rows) for rows in observed.values()) else "FAIL"
+    for entry in report["engines"]:
+        probes = entry["font_probe"]
+        if not probes:
+            continue
+        okay = len(probes)==5 and all(r["match"] for r in probes)
+        if entry["name"]=="chromium":
+            observed = {family:[] for family in MANIFEST["fontFamilies"]}
+            for sample in entry["fonts"].values():
+                for family, rows in sample.items():
+                    observed[family].extend(rows)
+            okay = okay and len(entry["fonts"])==len(MANIFEST["boards"]) and all(
+                rows and all(r["match"] for r in rows) for rows in observed.values())
+        entry["font_status"] = "PASS" if okay else "FAIL"
+    report["font_status"] = "PASS" if all(e["font_status"]=="PASS" for e in report["engines"]) else "INCOMPLETE_OR_FAIL"
     report["status"] = "PASS" if all(e["status"]=="PASS" for e in report["engines"]) and report["font_status"]=="PASS" else "INCOMPLETE_OR_FAIL"
     args.output.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print("font verification:",report["font_status"],flush=True)
