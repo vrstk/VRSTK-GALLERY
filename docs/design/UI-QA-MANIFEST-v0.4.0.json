@@ -1,16 +1,16 @@
 {
-  "version": "0.4.0",
+  "version": "0.4.1",
   "status": "candidate",
   "boards": [
     {
       "file": "CORE-SCREENS-LIGHT-v0.2.0.html",
       "frames": 24,
-      "blob": "adab6916742511a3bcbc018ccaf8d12dbc191dca"
+      "blob": "41958e5511bdc5713358736cb506cf31b6023806"
     },
     {
       "file": "CORE-SCREENS-DARK-v0.2.0.html",
       "frames": 24,
-      "blob": "5d28450d78804e72d882e75bc1a3cbdad3eec94b"
+      "blob": "fce10789e78f2dfd31bb228528eac4291681385f"
     },
     {
       "file": "FUNCTIONAL-LIBRARY-v0.3.0.html",
@@ -20,7 +20,7 @@
     {
       "file": "FUNCTIONAL-STORAGE-TRANSFER-v0.3.0.html",
       "frames": 60,
-      "blob": "927f6a7b135373a0763d2f0f4cff950de711d186"
+      "blob": "d1a364a8d3367844623ef90194bfe77e207aa2c9"
     },
     {
       "file": "FUNCTIONAL-ACCESS-TOOLS-v0.3.0.html",
@@ -72,5 +72,5 @@
     "Fira Sans",
     "Fira Code"
   ],
-  "notes": "Static source snapshots; browser QA not yet run. Fixed-width samples may scroll inside outer review wrappers; horizontal overflow inside product frames is not allowed."
+  "notes": "Corrective candidate following QA #2 sampled review. Fixed-width samples may scroll inside outer review wrappers; horizontal overflow inside product frames is not allowed. Required first-launch actions and COPY consequence must remain in-frame. Prior QA #2 applies to v0.4.0 only."
 }
