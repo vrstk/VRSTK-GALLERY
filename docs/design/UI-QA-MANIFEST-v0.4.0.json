@@ -1,0 +1,76 @@
+{
+  "version": "0.4.0",
+  "status": "candidate",
+  "boards": [
+    {
+      "file": "CORE-SCREENS-LIGHT-v0.2.0.html",
+      "frames": 24,
+      "blob": "adab6916742511a3bcbc018ccaf8d12dbc191dca"
+    },
+    {
+      "file": "CORE-SCREENS-DARK-v0.2.0.html",
+      "frames": 24,
+      "blob": "5d28450d78804e72d882e75bc1a3cbdad3eec94b"
+    },
+    {
+      "file": "FUNCTIONAL-LIBRARY-v0.3.0.html",
+      "frames": 60,
+      "blob": "ce1a351da3c2e430b6250152b87475a8b34a23fe"
+    },
+    {
+      "file": "FUNCTIONAL-STORAGE-TRANSFER-v0.3.0.html",
+      "frames": 60,
+      "blob": "927f6a7b135373a0763d2f0f4cff950de711d186"
+    },
+    {
+      "file": "FUNCTIONAL-ACCESS-TOOLS-v0.3.0.html",
+      "frames": 60,
+      "blob": "9d1b0b9cfe29720062f4d203b5ecce0028300a70"
+    },
+    {
+      "file": "FUNCTIONAL-RECOVERY-SYSTEM-v0.3.0.html",
+      "frames": 60,
+      "blob": "3607a1e9086e0df7cfe767b82bc5175dc96d0177"
+    },
+    {
+      "file": "CRITICAL-STATES-v0.3.0.html",
+      "frames": 40,
+      "blob": "92321623f4929ee2a4dbccb04d0fac171a071401"
+    },
+    {
+      "file": "ADDITIONAL-STATES-v0.4.0.html",
+      "frames": 60,
+      "blob": "c6c83f9c592118fe2e062be349f8def8d6b3f2d0"
+    },
+    {
+      "file": "SETTINGS-DETAIL-v0.4.0.html",
+      "frames": 12,
+      "blob": "e1ea49490e0f73c12b19bd17ebc82b85c90a9c0b"
+    },
+    {
+      "file": "COMPONENT-STATES-v0.4.0.html",
+      "frames": 52,
+      "blob": "54708725895d1194eb2bfdc7a530a247a31fccab"
+    }
+  ],
+  "expectedFrames": 452,
+  "hostViewports": [
+    [
+      320,
+      720
+    ],
+    [
+      412,
+      892
+    ],
+    [
+      1800,
+      1200
+    ]
+  ],
+  "fontFamilies": [
+    "Fira Sans",
+    "Fira Code"
+  ],
+  "notes": "Static source snapshots; browser QA not yet run. Fixed-width samples may scroll inside outer review wrappers; horizontal overflow inside product frames is not allowed."
+}
