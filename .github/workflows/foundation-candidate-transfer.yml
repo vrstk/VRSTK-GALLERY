@@ -1,0 +1,41 @@
+name: Foundation candidate evidence transfer
+on:
+  push:
+    branches: [phase-07/foundation-feasibility]
+    paths: ['.github/workflows/foundation-candidate-transfer.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  transfer:
+    if: github.ref == 'refs/heads/phase-07/foundation-feasibility'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read and verify exact archived evidence (no build)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ZIP="$RUNNER_TEMP/foundation-evidence.zip"
+          curl --silent --show-error --fail --location --retry 2 --proto '=https' --proto-redir '=https' -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/vrstk/VRSTK-GALLERY/actions/artifacts/16042330550/zip' -o "$ZIP"
+          echo "dc92d6774968d70e9428b515027710a83bd54f6319aedd4ea729d200bfaa04b6  $ZIP" | sha256sum --check
+          python3 - "$ZIP" <<'PY'
+          import base64, hashlib, json, pathlib, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None
+              assert z.read('commit.txt').decode().strip() == 'f141711968310aa91deaebf7bc8c835b124b89a2'
+              prefixes = ['locking/baseline/candidate/', 'locking/probe/candidate/']
+              names = [n for n in z.namelist() if any(n.startswith(p) for p in prefixes) and (n.endswith('.lockfile') or n.endswith('/gradle/verification-metadata.xml'))]
+              assert len(names) == 50 and len(set(names)) == 50
+              for n in sorted(names):
+                  assert not pathlib.PurePosixPath(n).is_absolute() and '..' not in pathlib.PurePosixPath(n).parts
+                  data = z.read(n)
+                  encoded = base64.b64encode(data).decode('ascii')
+                  gitsha = hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
+                  sha = hashlib.sha256(data).hexdigest()
+                  print('FOUNDATION_FILE', json.dumps({'path':n,'sha256':sha,'gitsha':gitsha,'size':len(data),'chunks':(len(encoded)+1799)//1800},separators=(',',':')))
+                  for index,start in enumerate(range(0,len(encoded),1800)):
+                      print('FOUNDATION_DATA',index,encoded[start:start+1800])
+              print('FOUNDATION_TRANSFER_COMPLETE',len(names))
+          PY
