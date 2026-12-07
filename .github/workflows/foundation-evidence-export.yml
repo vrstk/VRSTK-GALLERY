@@ -1,0 +1,43 @@
+name: Foundation verified evidence export
+on:
+  push:
+    branches: [phase-07/foundation-feasibility]
+    paths: ['.github/workflows/foundation-evidence-export.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  export:
+    if: github.ref == 'refs/heads/phase-07/foundation-feasibility'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Export exact lock candidates from successful run (read only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/vrstk/VRSTK-GALLERY/actions/artifacts/16042330550/zip" > "$RUNNER_TEMP/verified-evidence.zip"
+          echo "dc92d6774968d70e9428b515027710a83bd54f6319aedd4ea729d200bfaa04b6  $RUNNER_TEMP/verified-evidence.zip" | sha256sum --check
+          python3 - "$RUNNER_TEMP/verified-evidence.zip" <<'PY'
+          import base64,hashlib,pathlib,re,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.read('commit.txt').decode().strip()=='f141711968310aa91deaebf7bc8c835b124b89a2'
+              selected=[]
+              for n in sorted(z.namelist()):
+                  if n.endswith('/'): continue
+                  if re.fullmatch(r'locking/(baseline|probe)/candidate/(?:[A-Za-z0-9_-]+/)*(?:[A-Za-z0-9_-]+\.lockfile|verification-metadata\.xml)',n):
+                      selected.append(n)
+                  elif n in ('wrapper/gradlew','wrapper/gradlew.bat','wrapper/gradle/wrapper/gradle-wrapper.jar','wrapper/gradle/wrapper/gradle-wrapper.properties'):
+                      selected.append(n)
+              assert len(selected)==54 and len(set(selected))==54
+              for n in selected:
+                  b=z.read(n)
+                  gitsha=hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
+                  payload=base64.b64encode(b).decode()
+                  parts=[payload[i:i+6000] for i in range(0,len(payload),6000)]
+                  print('FOUNDATION_FILE',n,gitsha,hashlib.sha256(b).hexdigest(),len(b),len(parts))
+                  for i,part in enumerate(parts):
+                      print('FOUNDATION_DATA',n,i,part)
+              print('FOUNDATION_EXPORT_OK',len(selected))
+          PY
