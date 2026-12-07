@@ -1,0 +1,121 @@
+name: Foundation repository origin audit
+on:
+  push:
+    branches: [phase-07/foundation-feasibility]
+    paths: ['.github/workflows/foundation-repository-origin.yml','gradle/verification-metadata.xml','tools/foundation/locks/probe/gradle/verification-metadata.xml']
+permissions:
+  contents: read
+jobs:
+  verify-origin:
+    if: github.ref == 'refs/heads/phase-07/foundation-feasibility'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify repository checksums or independently retrieve bytes
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/origin-evidence"
+          git rev-parse HEAD > "$RUNNER_TEMP/origin-evidence/commit.txt"
+          python3 - "$RUNNER_TEMP/origin-evidence" <<'PY'
+          import collections, concurrent.futures, hashlib, json, pathlib, re, sys, time, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree as ET
+          out=pathlib.Path(sys.argv[1])
+          repo_urls=('https://dl.google.com/dl/android/maven2/', 'https://repo.maven.apache.org/maven2/', 'https://plugins.gradle.org/m2/')
+          allowed={'dl.google.com','maven.google.com','repo.maven.apache.org','repo1.maven.org','plugins.gradle.org','plugins-artifacts.gradle.org'}
+          class SafeRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,headers,newurl):
+                  u=urllib.parse.urlsplit(newurl)
+                  if u.scheme!='https' or u.hostname not in allowed:
+                      raise urllib.error.URLError('Unexpected redirect host: '+str(u.hostname))
+                  return super().redirect_request(req,fp,code,msg,headers,newurl)
+          opener=urllib.request.build_opener(SafeRedirect())
+          def fetch(url,checksum=False):
+              for attempt in range(3):
+                  try:
+                      req=urllib.request.Request(url,headers={'User-Agent':'VRSTK-GALLERY-foundation-integrity-audit/1'})
+                      with opener.open(req,timeout=20) as r:
+                          u=urllib.parse.urlsplit(r.geturl())
+                          if u.scheme!='https' or u.hostname not in allowed: raise ValueError('Unapproved response origin')
+                          if checksum:
+                              data=r.read(4097)
+                              if len(data)>4096: raise ValueError('Oversize checksum response')
+                              m=re.match(rb'\s*([a-fA-F0-9]{64})(?:\s|$)',data)
+                              if not m: raise ValueError('Malformed SHA256 sidecar')
+                              return m.group(1).decode().lower(),r.geturl()
+                          h=hashlib.sha256(); size=0
+                          while True:
+                              b=r.read(1<<20)
+                              if not b: break
+                              size+=len(b)
+                              if size>512*(1<<20): raise ValueError('Artifact exceeds audit limit')
+                              h.update(b)
+                          return h.hexdigest(),r.geturl()
+                  except urllib.error.HTTPError as ex:
+                      if ex.code in (404,410): return None
+                      if ex.code not in (429,500,502,503,504) or attempt==2: raise
+                  except (urllib.error.URLError,TimeoutError):
+                      if attempt==2: raise
+                  time.sleep(1+attempt*2)
+          def entries(path):
+              r=ET.parse(path).getroot()
+              result={}
+              for c in r.findall('.//{*}component'):
+                  g,a,v=(c.get(k) for k in ('group','name','version'))
+                  for f in c.findall('./{*}artifact'):
+                      name=f.get('name')
+                      vals=[x.get('value') for x in f.findall('./{*}sha256')]
+                      if not all(re.fullmatch(r'[A-Za-z0-9_.+-]+',x or '') and x not in ('.','..') for x in (g,a,v,name)):
+                          raise ValueError('Unexpected coordinate')
+                      if len(vals)!=1 or not re.fullmatch(r'[a-f0-9]{64}',vals[0]): raise ValueError('Ambiguous checksum')
+                      k=(g,a,v,name)
+                      if k in result: raise ValueError('Duplicate verification entry')
+                      result[k]=vals[0]
+              return result
+          baseline=entries('gradle/verification-metadata.xml')
+          probe=entries('tools/foundation/locks/probe/gradle/verification-metadata.xml')
+          if len(baseline)!=375 or len(probe)!=841 or any(probe.get(k)!=v for k,v in baseline.items()):
+              raise SystemExit('Reviewed baseline/probe verification inventories changed')
+          def audit(item):
+              k,expected=item
+              g,a,v,name=k
+              path='/'.join([g.replace('.','/'),a,v,name])
+              row={'coordinate':':'.join(k[:3]),'file':name,'expected':expected,'baseline':k in baseline}
+              for base in repo_urls:
+                  url=base+path
+                  try:
+                      got=fetch(url+'.sha256',checksum=True)
+                      method='published-sha256'
+                      if got is None:
+                          got=fetch(url)
+                          method='independent-https-download'
+                      if got is None: continue
+                      value,origin=got
+                      return dict(row,observed=value,origin=origin,repository=base,method=method,status='MATCH' if value==expected else 'MISMATCH')
+                  except Exception as ex:
+                      # Network/auth/invalid sidecar are blockers; do not silently substitute another origin.
+                      return dict(row,repository=base,status='ERROR',error=str(ex))
+              return dict(row,status='NOT_FOUND')
+          rows=[]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+              for row in pool.map(audit,sorted(probe.items())):
+                  rows.append(row)
+          (out/'repository-origin.json').write_text(json.dumps(rows,indent=2,sort_keys=True))
+          counts=collections.Counter(r['status'] for r in rows)
+          methods=collections.Counter(r.get('method','none') for r in rows if r['status']=='MATCH')
+          summary={'total':len(rows),'statuses':dict(counts),'match_methods':dict(methods),'baseline_matches':sum(r['baseline'] and r['status']=='MATCH' for r in rows),'publisher_signature_verified':False}
+          (out/'summary.json').write_text(json.dumps(summary,indent=2))
+          print('ORIGIN_AUDIT',json.dumps(summary,sort_keys=True))
+          for r in rows:
+              if r['status']!='MATCH': print('ORIGIN_ISSUE',r['coordinate'],r['file'],r['status'],r.get('error',''))
+          if counts['MATCH']!=841: raise SystemExit('Incomplete repository-origin verification')
+          PY
+      - name: Upload origin evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: foundation-origin-evidence
+          path: ${{ runner.temp }}/origin-evidence/
+          retention-days: 7
+          if-no-files-found: error
