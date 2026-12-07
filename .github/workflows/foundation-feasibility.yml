@@ -241,10 +241,22 @@ jobs:
           python3 - "$E/native-aar-plan.txt" <<'PY'
           import pathlib,sys
           tasks=[line.split()[0] for line in pathlib.Path(sys.argv[1]).read_text().splitlines() if line.startswith(':') and line.endswith(' SKIPPED')]
-          if not tasks or any(t.split(':')[-1] not in ('checkDebugAarMetadata','writeDebugAarMetadata') for t in tasks):
+          if not tasks or any(t.split(':')[-1] not in ('checkDebugAarMetadata','writeDebugAarMetadata','preBuild','preDebugBuild') for t in tasks):
               raise SystemExit('Unexpected task graph; refusing execution: '+str(tasks))
           PY
-          gradle -p "$P" --no-daemon --no-build-cache --no-configuration-cache --console=plain :app:checkDebugAarMetadata 2>&1 | tee "$E/native-aar-check.txt"
+          cat > "$RUNNER_TEMP/native-aar-guard.init.gradle" <<'GROOVY'
+          gradle.taskGraph.whenReady { graph ->
+              graph.allTasks.each { t ->
+                  if (!(t.name in ['checkDebugAarMetadata','writeDebugAarMetadata','preBuild','preDebugBuild'])) {
+                      throw new GradleException("Forbidden task in metadata-only run: " + t.path)
+                  }
+                  if (t.name in ['preBuild','preDebugBuild'] && !t.actions.empty) {
+                      throw new GradleException("Unexpected executable pre-build action: " + t.path)
+                  }
+              }
+          }
+          GROOVY
+          gradle -p "$P" --no-daemon --no-build-cache --no-configuration-cache --console=plain -I "$RUNNER_TEMP/native-aar-guard.init.gradle" :app:checkDebugAarMetadata 2>&1 | tee "$E/native-aar-check.txt"
       - name: AAR metadata and external class inventory
         if: always()
         run: |
@@ -354,6 +366,95 @@ jobs:
               for n,v in list(sorted(items.items()))[:15]: print('DUPLICATE_CLASS',scope,n,' | '.join(v))
           if not records or not metadata or count or problems: sys.exit(1)
           PY
+      - name: Native dependency locking and verification candidates with clean replay
+        if: always()
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/foundation-evidence"
+          test -s "$E/scopes.json"
+          test -f "$RUNNER_TEMP/foundation.init.gradle"
+          BASE="$RUNNER_TEMP/foundation-lock-baseline"
+          PROBE="$RUNNER_TEMP/foundation-lock-probe"
+          mkdir -p "$BASE" "$PROBE"
+          git archive HEAD | tar -x -C "$BASE"
+          git archive HEAD | tar -x -C "$PROBE"
+          # Reuse only the two controlled diagnostic Gradle files, not generated outputs.
+          cp "$RUNNER_TEMP/foundation-probe/build.gradle.kts" "$PROBE/build.gradle.kts"
+          cp "$RUNNER_TEMP/foundation-probe/app/build.gradle.kts" "$PROBE/app/build.gradle.kts"
+          cat > "$RUNNER_TEMP/foundation-lock.init.gradle" <<'GROOVY'
+          import org.gradle.api.artifacts.dsl.LockMode
+          gradle.beforeProject { p ->
+              p.dependencyLocking.lockMode = LockMode.STRICT
+              p.configurations.configureEach { c ->
+                  if (c.name in ['debugCompileClasspath','debugRuntimeClasspath','compileClasspath','runtimeClasspath','foundationProcessor']) {
+                      c.resolutionStrategy.activateDependencyLocking()
+                  }
+              }
+              p.buildscript.configurations.configureEach { c ->
+                  if (c.name == 'classpath') c.resolutionStrategy.activateDependencyLocking()
+              }
+          }
+          gradle.taskGraph.whenReady { graph ->
+              if (graph.allTasks.any { it.path != ':foundationResolveOnly' }) {
+                  throw new GradleException("Unexpected tasks during lock/verification probe")
+              }
+          }
+          GROOVY
+          for scope in baseline probe; do
+            P="$BASE"
+            if [ "$scope" = probe ]; then P="$PROBE"; fi
+            OUT="$E/locking/$scope"
+            mkdir -p "$OUT/generation" "$OUT/replay" "$OUT/candidate"
+            export FOUNDATION_EVIDENCE="$OUT/generation"
+            GRADLE_USER_HOME="$RUNNER_TEMP/lock-gen-home-$scope" gradle -p "$P" --no-daemon --no-build-cache --no-configuration-cache --console=plain -I "$RUNNER_TEMP/foundation-lock.init.gradle" -I "$RUNNER_TEMP/foundation.init.gradle" --write-locks --write-verification-metadata sha256 foundationResolveOnly 2>&1 | tee "$OUT/generation.log"
+            python3 - "$P" "$OUT/candidate" <<'PY'
+          import pathlib,shutil,sys,xml.etree.ElementTree as ET
+          p,o=map(pathlib.Path,sys.argv[1:])
+          meta=p/'gradle/verification-metadata.xml'
+          if not meta.is_file(): raise SystemExit('Missing native verification metadata')
+          r=ET.parse(meta).getroot()
+          if not r.findall('.//{*}sha256'): raise SystemExit('No native SHA256 entries')
+          locks=sorted(p.rglob('*.lockfile'))
+          locks=[f for f in locks if '.gradle' not in f.parts and 'build' not in f.parts]
+          if not locks: raise SystemExit('No native lock files')
+          for f in [meta,*locks]:
+              dest=o/f.relative_to(p); dest.parent.mkdir(parents=True,exist_ok=True); shutil.copyfile(f,dest)
+          print('NATIVE_CANDIDATE',len(locks),'lockfiles',len(r.findall('.//{*}sha256')),'SHA256 entries')
+          PY
+            export FOUNDATION_EVIDENCE="$OUT/replay"
+            GRADLE_USER_HOME="$RUNNER_TEMP/lock-replay-home-$scope" gradle -p "$P" --no-daemon --no-build-cache --no-configuration-cache --console=plain -I "$RUNNER_TEMP/foundation-lock.init.gradle" -I "$RUNNER_TEMP/foundation.init.gradle" --dependency-verification=strict foundationResolveOnly 2>&1 | tee "$OUT/replay.log"
+            python3 - "$P" "$OUT" "$E" "$scope" <<'PY'
+          import hashlib,json,pathlib,sys
+          p,o,e=map(pathlib.Path,sys.argv[1:4]); scope=sys.argv[4]
+          def load(which,n): return json.loads((o/which/n).read_text())
+          def normalized(d): return {k:sorted(set(v)) for k,v in d.items()}
+          def hashes(d):
+              result={}
+              for rows in d.values():
+                  for a in rows:
+                      f=pathlib.Path(a['path']); key=a['coordinate']+'/'+f.name
+                      digest=hashlib.file_digest(f.open('rb'),'sha256').hexdigest()
+                      if key in result and result[key]!=digest: raise SystemExit('Inconsistent artifact '+key)
+                      result[key]=digest
+              return result
+          a=normalized(load('generation','scopes.json')); b=normalized(load('replay','scopes.json'))
+          if a!=b: raise SystemExit('Dependency graph drift')
+          if (o/'replay/unresolved.txt').read_text().strip(): raise SystemExit('Unresolved replay dependencies')
+          ga=hashes(load('generation','external-artifacts.json')); rb=hashes(load('replay','external-artifacts.json'))
+          if ga!=rb: raise SystemExit('Artifact hash drift between independent downloads')
+          if scope=='probe':
+              prior=normalized(json.loads((e/'scopes.json').read_text()))
+              if b!=prior: raise SystemExit('Probe graph changed against audited run')
+              previous=json.loads((e/'artifact-sha256.json').read_text())
+              if rb!={k:v['sha256'] for k,v in previous.items()}: raise SystemExit('Probe artifact inventory changed')
+          for f in (o/'candidate').rglob('*'):
+              if f.is_file() and f.read_bytes()!=(p/f.relative_to(o/'candidate')).read_bytes():
+                  raise SystemExit('Candidate changed during strict replay: '+str(f))
+          (o/'replay-sha256.json').write_text(json.dumps(rb,indent=2,sort_keys=True))
+          msg=f'LOCK_REPLAY {scope}: {len(b)} scopes; {len(rb)} external files; exact graph/hash match; native strict verification passed. Candidate only, provenance review pending.'
+          print(msg); (o/'status.txt').write_text(msg+'\n')
+          PY
+          done
       - name: Upload diagnostic evidence only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
