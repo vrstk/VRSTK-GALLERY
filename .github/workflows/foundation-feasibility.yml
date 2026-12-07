@@ -1,0 +1,176 @@
+name: Foundation feasibility
+on:
+  push:
+    branches: [phase-07/foundation-feasibility]
+    paths:
+      - '.github/workflows/foundation-feasibility.yml'
+      - '**/build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/libs.versions.toml'
+      - 'tools/foundation/**'
+permissions:
+  contents: read
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/phase-07/foundation-feasibility'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GRADLE_VERSION: '9.9.3'
+      GRADLE_SHA256: '4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b'
+      WRAPPER_SHA256: '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Environment and verified Gradle
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/foundation-evidence"
+          E="$RUNNER_TEMP/foundation-evidence"
+          git rev-parse HEAD > "$E/commit.txt"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version 2>&1 | tee "$E/java.txt"
+          export GRADLE_USER_HOME="$RUNNER_TEMP/foundation-gradle-home"
+          echo "GRADLE_USER_HOME=$GRADLE_USER_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$GRADLE_USER_HOME"
+          curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" -o "$RUNNER_TEMP/gradle.zip"
+          echo "$GRADLE_SHA256  $RUNNER_TEMP/gradle.zip" | sha256sum --check | tee "$E/distribution-check.txt"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/gradle-$GRADLE_VERSION/bin/gradle" --version | tee "$E/gradle.txt"
+      - name: Generate and verify wrapper in empty scratch project
+        run: |
+          set -euo pipefail
+          W="$RUNNER_TEMP/foundation-wrapper"
+          mkdir -p "$W"
+          printf "rootProject.name = 'wrapper-probe'\n" > "$W/settings.gradle"
+          gradle -p "$W" --no-daemon --no-build-cache wrapper --gradle-version "$GRADLE_VERSION" --gradle-distribution-sha256-sum "$GRADLE_SHA256"
+          echo "$WRAPPER_SHA256  $W/gradle/wrapper/gradle-wrapper.jar" | sha256sum --check
+          grep -Fx "distributionSha256Sum=$GRADLE_SHA256" "$W/gradle/wrapper/gradle-wrapper.properties"
+          mkdir -p "$RUNNER_TEMP/foundation-evidence/wrapper/gradle/wrapper"
+          cp "$W/gradlew" "$W/gradlew.bat" "$RUNNER_TEMP/foundation-evidence/wrapper/"
+          cp "$W/gradle/wrapper/"* "$RUNNER_TEMP/foundation-evidence/wrapper/gradle/wrapper/"
+      - name: SDK preflight
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/foundation-evidence"
+          sdkmanager --list_installed | tee "$E/sdk-before.txt"
+          if ! test -f "$ANDROID_HOME/platforms/android-37/android.jar"; then
+            sdkmanager "platforms;android-37"
+          fi
+          test -f "$ANDROID_HOME/platforms/android-37/android.jar"
+          sdkmanager --list_installed | tee "$E/sdk-after.txt"
+      - name: Baseline configuration only
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/foundation-evidence"
+          gradle --no-daemon --no-build-cache --no-configuration-cache --console=plain --warning-mode=all --stacktrace help projects buildEnvironment 2>&1 | tee "$E/baseline.txt"
+      - name: Isolated catalog and dependency resolution
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/foundation-evidence"
+          P="$RUNNER_TEMP/foundation-probe"
+          mkdir -p "$P"
+          git archive HEAD | tar -x -C "$P"
+          python3 - "$P" <<'PY'
+          import pathlib, sys, tomllib
+          p = pathlib.Path(sys.argv[1])
+          catalog = tomllib.loads((p/'gradle/libs.versions.toml').read_text())
+          root = p/'build.gradle.kts'
+          root.write_text(root.read_text().replace('alias(libs.plugins.kotlin.jvm) apply false', 'alias(libs.plugins.kotlin.jvm) apply false\n    alias(libs.plugins.compose.compiler) apply false\n    alias(libs.plugins.serialization) apply false\n    alias(libs.plugins.ksp) apply false'))
+          app = p/'app/build.gradle.kts'
+          lines = ['\nval foundationProcessor = configurations.create("foundationProcessor") { isCanBeConsumed = false; isCanBeResolved = true }', 'dependencies {']
+          for alias in catalog['libraries']:
+              accessor = 'libs.' + alias.replace('-', '.')
+              if alias == 'compose-bom':
+                  lines.append(f'    implementation(platform({accessor}))')
+              elif alias == 'room-compiler':
+                  lines.append(f'    add("foundationProcessor", {accessor})')
+              else:
+                  lines.append(f'    implementation({accessor})')
+          lines += ['}', '']
+          app.write_text(app.read_text() + '\n'.join(lines))
+          PY
+          cat > "$RUNNER_TEMP/foundation.init.gradle" <<'GROOVY'
+          import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+          import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+          gradle.projectsEvaluated {
+              def root = gradle.rootProject
+              root.tasks.register("foundationResolveOnly") {
+                  doLast {
+                      def coords = new TreeSet<String>()
+                      def errors = []
+                      root.allprojects.each { p ->
+                          def configs = p.configurations.findAll { it.canBeResolved && it.name in ["debugCompileClasspath", "debugRuntimeClasspath", "compileClasspath", "runtimeClasspath", "foundationProcessor"] }
+                          def bc = p.buildscript.configurations.findByName("classpath")
+                          if (bc != null && bc.canBeResolved) configs = configs + [bc]
+                          configs.each { c ->
+                              println("FOUNDATION_CONFIGURATION " + p.path + " " + c.name)
+                              def result = c.incoming.resolutionResult
+                              result.allDependencies.findAll { it instanceof UnresolvedDependencyResult }.each { errors.add(p.path + ":" + c.name + " " + it.attempted + " " + it.failure.message) }
+                              result.allComponents.each { comp ->
+                                  if (comp.id instanceof ModuleComponentIdentifier) {
+                                      coords.add(comp.id.group + ":" + comp.id.module + ":" + comp.id.version)
+                                  }
+                              }
+                          }
+                      }
+                      new File(System.getenv("FOUNDATION_EVIDENCE"), "resolved-coordinates.txt").text = coords.join("\n") + "\n"
+                      new File(System.getenv("FOUNDATION_EVIDENCE"), "unresolved.txt").text = errors.join("\n")
+                      if (!errors.empty || coords.empty) throw new GradleException("Incomplete dependency graph: " + errors.size())
+                  }
+              }
+          }
+          GROOVY
+          export FOUNDATION_EVIDENCE="$E"
+          gradle -p "$P" --no-daemon --no-build-cache --no-configuration-cache --console=plain --warning-mode=all --stacktrace -I "$RUNNER_TEMP/foundation.init.gradle" foundationResolveOnly 2>&1 | tee "$E/catalog-resolution.txt"
+      - name: Preliminary Maven OSV and POM license inventory
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/foundation-evidence" "$GRADLE_USER_HOME" <<'PY'
+          import json, pathlib, sys, urllib.request, xml.etree.ElementTree as ET
+          e, home = map(pathlib.Path, sys.argv[1:])
+          f = e/'resolved-coordinates.txt'
+          if not f.exists():
+              (e/'audit-status.txt').write_text('NOT RUN: no resolved graph\n')
+              sys.exit(1)
+          coords = sorted(set(f.read_text().splitlines()) - {''})
+          queries = []
+          licenses = {}
+          for c in coords:
+              g,a,v = c.split(':', 2)
+              queries.append({'package': {'ecosystem': 'Maven', 'name': g+':'+a}, 'version': v})
+              names = set()
+              for p in (home/'caches/modules-2/files-2.1'/g/a/v).glob('*/*.pom'):
+                  root = ET.parse(p).getroot()
+                  for el in root.findall('./{*}licenses/{*}license'):
+                      names.add(el.findtext('{*}name') or el.findtext('{*}url') or 'UNKNOWN')
+              licenses[c] = sorted(names) or ['UNKNOWN']
+          (e/'pom-licenses.json').write_text(json.dumps(licenses, indent=2))
+          results = []
+          for i in range(0,len(queries),100):
+              req=urllib.request.Request('https://api.osv.dev/v1/querybatch', data=json.dumps({'queries':queries[i:i+100]}).encode(), headers={'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=60) as response:
+                  batch=json.load(response)['results']
+              if len(batch)!=len(queries[i:i+100]): raise RuntimeError('Incomplete OSV response')
+              results.extend(batch)
+          (e/'osv-results.json').write_text(json.dumps(dict(zip(coords,results)),indent=2))
+          unknown=sum(v==['UNKNOWN'] for v in licenses.values())
+          hits=sum(bool(r.get('vulns')) for r in results)
+          (e/'audit-status.txt').write_text(f'PRELIMINARY: {len(coords)} coordinates; {hits} with OSV findings; {unknown} unknown POM licenses. Manual review required; no admission.\n')
+          if hits or unknown: sys.exit(1)
+          PY
+      - name: Upload diagnostic evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: foundation-feasibility-evidence
+          path: ${{ runner.temp }}/foundation-evidence/
+          retention-days: 7
+          if-no-files-found: error
