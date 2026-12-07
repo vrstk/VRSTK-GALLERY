@@ -1,0 +1,2 @@
+# Foundation toolchain status
+Gradle 9.6.0 and JDK 17 are candidates. The verified official wrapper binary, scripts and distribution checksum are not yet present. Do not generate a wrapper with an untrusted distribution or invent a hash. Use only a verified official Gradle installation after environment admission; no assemble/bundle/install/sign/publish tasks in PHASE 07.0. Candidate catalog entries are not locked or activated runtime dependencies. No placeholder verification metadata or lockfile. No secrets or SDK paths in Git.
