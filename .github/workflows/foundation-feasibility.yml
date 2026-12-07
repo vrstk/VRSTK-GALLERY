@@ -70,10 +70,12 @@ jobs:
           test -x "$MANAGER"
           printf 'SDK=%s\nsdkmanager=%s\n' "$SDK" "$MANAGER" | tee "$E/sdk-paths.txt"
           "$MANAGER" --sdk_root="$SDK" --list_installed | tee "$E/sdk-before.txt"
-          if ! test -f "$SDK/platforms/android-37/android.jar"; then
-            "$MANAGER" --sdk_root="$SDK" "platforms;android-37"
+          # API 37 base platform uses package revision 37.0 on this runner.
+          if ! test -f "$SDK/platforms/android-37.0/android.jar"; then
+            "$MANAGER" --sdk_root="$SDK" "platforms;android-37.0"
           fi
-          test -f "$SDK/platforms/android-37/android.jar"
+          test -s "$SDK/platforms/android-37.0/android.jar"
+          cat "$SDK/platforms/android-37.0/source.properties" | tee "$E/sdk-platform.txt"
           "$MANAGER" --sdk_root="$SDK" --list_installed | tee "$E/sdk-after.txt"
       - name: Baseline configuration only
         run: |
