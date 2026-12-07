@@ -59,12 +59,22 @@ jobs:
         run: |
           set -euo pipefail
           E="$RUNNER_TEMP/foundation-evidence"
-          sdkmanager --list_installed | tee "$E/sdk-before.txt"
-          if ! test -f "$ANDROID_HOME/platforms/android-37/android.jar"; then
-            sdkmanager "platforms;android-37"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK"
+          export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$SDK" "$SDK" >> "$GITHUB_ENV"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if ! test -x "$MANAGER"; then
+            MANAGER="$(find "$SDK/cmdline-tools" -type f -path '*/bin/sdkmanager' -print | sort -V | tail -n 1)"
           fi
-          test -f "$ANDROID_HOME/platforms/android-37/android.jar"
-          sdkmanager --list_installed | tee "$E/sdk-after.txt"
+          test -x "$MANAGER"
+          printf 'SDK=%s\nsdkmanager=%s\n' "$SDK" "$MANAGER" | tee "$E/sdk-paths.txt"
+          "$MANAGER" --sdk_root="$SDK" --list_installed | tee "$E/sdk-before.txt"
+          if ! test -f "$SDK/platforms/android-37/android.jar"; then
+            "$MANAGER" --sdk_root="$SDK" "platforms;android-37"
+          fi
+          test -f "$SDK/platforms/android-37/android.jar"
+          "$MANAGER" --sdk_root="$SDK" --list_installed | tee "$E/sdk-after.txt"
       - name: Baseline configuration only
         run: |
           set -euo pipefail
