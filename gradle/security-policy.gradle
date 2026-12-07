@@ -1,5 +1,14 @@
 // Persisted PHASE 07.0 security candidate; revalidate before final admission.
 gradle.beforeProject { p ->
+    p.dependencyLocking.lockMode = org.gradle.api.artifacts.dsl.LockMode.STRICT
+    p.configurations.configureEach { c ->
+        if (c.name in ['debugCompileClasspath','debugRuntimeClasspath','compileClasspath','runtimeClasspath','foundationProcessor']) {
+            c.resolutionStrategy.activateDependencyLocking()
+        }
+    }
+    p.buildscript.configurations.configureEach { c ->
+        if (c.name == 'classpath') c.resolutionStrategy.activateDependencyLocking()
+    }
     def patch = { cfg ->
         cfg.resolutionStrategy.eachDependency { d ->
             def r = d.requested
