@@ -1,0 +1,14 @@
+# FOUNDATION FEASIBILITY — CI admission v0.2.0
+2026-12-07 | PHASE 07.0 | TEST CANDIDATE / NOT ADMITTED
+
+Owner explicitly authorized GitHub Actions only for foundation, security and dependency compatibility. No APK, signing, release/publication, real cloud data or main modifications. Existing UX-only workflow is not modified.
+
+Candidate CI commit c9688694bdc3ae024d0d026871b293c5665ea25b; workflow blob 7933c2ba2cc4d6f060c39521b1d88dc64da012e9. Gradle 9.9.3 selected only for an isolated diagnostic, not final adoption. Official release notes confirm GHSA-3cfg-jpcr-gfp3 patched in 9.9.1 and subsequent fixes in 9.9.2; Kotlin 2.5.0 documented full range remains Gradle 8.14–9.8.1 and AGP 8.8.2–9.4.1. No downgrade or version catalog change.
+Sources: https://docs.gradle.org/9.9.3/release-notes.html ; https://gradle.org/release-checksums/ ; https://kotlinlang.org/docs/gradle-configure-project.html .
+Pinned distribution SHA256 4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b; wrapper JAR SHA256 621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8, from official checksum page. Download and wrapper hash verification are runtime checks, not yet passed.
+
+## Diagnostic scope
+Push trigger limited to phase-07/foundation-feasibility and relevant paths; read-only contents, pinned checkout/upload actions, no retained checkout credentials, no shared Gradle cache, 30 minute timeout. JDK17 and SDK37 preflight; wrapper generated in a scratch project, evidence only. Baseline help/projects/buildEnvironment; separate scratch copy adds catalog libraries to app debug classpaths and Room processor to a separate configuration, resolves plugins (apply false) and selected classpath graphs, explicitly rejects unresolved components. No compilation/assembly/bundle/install/sign/publish tasks. Preliminary Maven OSV queries and direct cached POM license inventory; unknown licenses and reported findings fail audit. Only diagnostic artifacts retained for seven days, no release assets.
+Limitations: aggregate scratch graph does not prove individual feature integration or actual compiler/KSP operation. POM direct licenses can be absent or inherited; OSV absence is not proof of safety. AAR minCompileSdk/minSdk, artifact integrity/verification metadata, lockfiles, full graph/SBOM, license obligations, Kotlin alignment and full security review require further evidence; no blanket admission from a green run. No provider/device tests, all G01–13 and 82 P/Q remain open.
+
+First workflow lookup returned no runs; trigger configured, execution not yet confirmed. Read back saved workflow and verified main identical to 8984e1dc2ec4929cdc581446d1eee17bc769661e. FF01 and FF02 remain open pending evidence. Next: identify exact push run, review logs and evidence, fix confirmed issues in same branch, decide toolchain admission separately.
