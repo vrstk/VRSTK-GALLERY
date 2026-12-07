@@ -111,12 +111,40 @@ jobs:
           cat > "$RUNNER_TEMP/foundation.init.gradle" <<'GROOVY'
           import org.gradle.api.artifacts.result.UnresolvedDependencyResult
           import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+          import org.gradle.api.artifacts.result.ResolvedDependencyResult
+          import groovy.json.JsonOutput
+          // Temporary diagnostic substitutions, not production admission.
+          gradle.beforeProject { p ->
+              def patch = { cfg ->
+                  cfg.resolutionStrategy.eachDependency { d ->
+                      def r = d.requested
+                      def key = r.group + ":" + r.name
+                      def v = ["org.apache.commons:commons-lang3":"3.18.0",
+                               "org.bitbucket.b_c:jose4j":"0.9.7",
+                               "org.bouncycastle:bcprov-jdk18on":"1.85",
+                               "org.bouncycastle:bcpkix-jdk18on":"1.85",
+                               "org.bouncycastle:bcutil-jdk18on":"1.85",
+                               "org.jdom:jdom2":"2.0.6.1"][key]
+                      if (key == "com.google.guava:guava") {
+                          v = r.version?.endsWith("-android") ? "33.7.2-android" : "33.7.2-jre"
+                      }
+                      if (v != null) {
+                          d.useVersion(v)
+                          d.because("PHASE 07.0 security candidate; diagnostic only")
+                      }
+                  }
+              }
+              p.buildscript.configurations.configureEach(patch)
+              p.configurations.configureEach(patch)
+          }
           gradle.projectsEvaluated {
               def root = gradle.rootProject
               root.tasks.register("foundationResolveOnly") {
                   doLast {
                       def coords = new TreeSet<String>()
                       def errors = []
+                      def scopes = [:]
+                      def edges = [:]
                       root.allprojects.each { p ->
                           def configs = p.configurations.findAll { it.canBeResolved && it.name in ["debugCompileClasspath", "debugRuntimeClasspath", "compileClasspath", "runtimeClasspath", "foundationProcessor"] }
                           def bc = p.buildscript.configurations.findByName("classpath")
@@ -125,13 +153,20 @@ jobs:
                               println("FOUNDATION_CONFIGURATION " + p.path + " " + c.name)
                               def result = c.incoming.resolutionResult
                               result.allDependencies.findAll { it instanceof UnresolvedDependencyResult }.each { errors.add(p.path + ":" + c.name + " " + it.attempted + " " + it.failure.message) }
+                              def scope = p.path + ":" + c.name
+                              scopes[scope] = []
+                              edges[scope] = result.allDependencies.findAll { it instanceof ResolvedDependencyResult }.collect { [from:it.from.id.displayName, requested:it.requested.displayName, selected:it.selected.id.displayName] }
                               result.allComponents.each { comp ->
                                   if (comp.id instanceof ModuleComponentIdentifier) {
-                                      coords.add(comp.id.group + ":" + comp.id.module + ":" + comp.id.version)
+                                      def coordinate = comp.id.group + ":" + comp.id.module + ":" + comp.id.version
+                                      coords.add(coordinate)
+                                      scopes[scope].add(coordinate)
                                   }
                               }
                           }
                       }
+                      new File(System.getenv("FOUNDATION_EVIDENCE"), "scopes.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(scopes))
+                      new File(System.getenv("FOUNDATION_EVIDENCE"), "edges.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(edges))
                       new File(System.getenv("FOUNDATION_EVIDENCE"), "resolved-coordinates.txt").text = coords.join("\n") + "\n"
                       new File(System.getenv("FOUNDATION_EVIDENCE"), "unresolved.txt").text = errors.join("\n")
                       if (!errors.empty || coords.empty) throw new GradleException("Incomplete dependency graph: " + errors.size())
@@ -146,7 +181,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - "$RUNNER_TEMP/foundation-evidence" "$GRADLE_USER_HOME" <<'PY'
-          import json, pathlib, sys, urllib.request, xml.etree.ElementTree as ET
+          import json, pathlib, sys, urllib.request, urllib.error, re, hashlib, xml.etree.ElementTree as ET
           e, home = map(pathlib.Path, sys.argv[1:])
           f = e/'resolved-coordinates.txt'
           if not f.exists():
@@ -155,16 +190,44 @@ jobs:
           coords = sorted(set(f.read_text().splitlines()) - {''})
           queries = []
           licenses = {}
+          provenance = {}
+          pom_dir = e/'license-poms'
+          pom_dir.mkdir(exist_ok=True)
+          def pom_license(g,a,v,seen=()):
+              key = ':'.join((g,a,v))
+              if key in seen or len(seen)>=12 or not all(re.fullmatch(r'[A-Za-z0-9_.+-]+',x or '') for x in (g,a,v)):
+                  return [], []
+              cached = sorted((home/'caches/modules-2/files-2.1'/g/a/v).glob('*/*.pom'))
+              if cached:
+                  raw = cached[0].read_bytes()
+                  source = 'gradle-cache'
+              else:
+                  source = 'https://repo.maven.apache.org/maven2/'+g.replace('.','/')+'/'+a+'/'+v+'/'+a+'-'+v+'.pom'
+                  try:
+                      with urllib.request.urlopen(source,timeout=15) as response:
+                          raw = response.read(2_000_001)
+                      if len(raw)>2_000_000: return [], []
+                  except (urllib.error.URLError,TimeoutError):
+                      return [], []
+              digest = hashlib.sha256(raw).hexdigest()
+              (pom_dir/(digest+'.pom')).write_bytes(raw)
+              trail = [{'coordinate':key,'source':source,'sha256':digest}]
+              root = ET.fromstring(raw)
+              names = sorted({el.findtext('{*}name') or el.findtext('{*}url') or 'UNKNOWN' for el in root.findall('./{*}licenses/{*}license')})
+              if names: return names,trail
+              parent = root.find('./{*}parent')
+              if parent is not None:
+                  inherited,more = pom_license(parent.findtext('{*}groupId'),parent.findtext('{*}artifactId'),parent.findtext('{*}version'),seen+(key,))
+                  return inherited,trail+more
+              return [],trail
           for c in coords:
               g,a,v = c.split(':', 2)
               queries.append({'package': {'ecosystem': 'Maven', 'name': g+':'+a}, 'version': v})
-              names = set()
-              for p in (home/'caches/modules-2/files-2.1'/g/a/v).glob('*/*.pom'):
-                  root = ET.parse(p).getroot()
-                  for el in root.findall('./{*}licenses/{*}license'):
-                      names.add(el.findtext('{*}name') or el.findtext('{*}url') or 'UNKNOWN')
-              licenses[c] = sorted(names) or ['UNKNOWN']
+              names,trail = pom_license(g,a,v)
+              licenses[c] = names or ['UNKNOWN']
+              provenance[c] = trail
           (e/'pom-licenses.json').write_text(json.dumps(licenses, indent=2))
+          (e/'license-provenance.json').write_text(json.dumps(provenance, indent=2))
           results = []
           for i in range(0,len(queries),100):
               req=urllib.request.Request('https://api.osv.dev/v1/querybatch', data=json.dumps({'queries':queries[i:i+100]}).encode(), headers={'Content-Type':'application/json'})
@@ -176,6 +239,11 @@ jobs:
           unknown=sum(v==['UNKNOWN'] for v in licenses.values())
           hits=sum(bool(r.get('vulns')) for r in results)
           (e/'audit-status.txt').write_text(f'PRELIMINARY: {len(coords)} coordinates; {hits} with OSV findings; {unknown} unknown POM licenses. Manual review required; no admission.\n')
+          print((e/'audit-status.txt').read_text())
+          for c,r in zip(coords,results):
+              if r.get('vulns'): print('OSV_HIT',c,','.join(v['id'] for v in r['vulns']))
+          for c,names in licenses.items():
+              if names==['UNKNOWN']: print('LICENSE_UNKNOWN',c)
           if hits or unknown: sys.exit(1)
           PY
       - name: Upload diagnostic evidence only
