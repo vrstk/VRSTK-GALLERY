@@ -23,3 +23,6 @@ include(":core:runtime")
 include(":core:media")
 include(":core:designsystem")
 include(":feature:ui")
+
+// Apply reviewed security pins before project plugin and dependency resolution.
+apply(from = "gradle/security-policy.gradle")

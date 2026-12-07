@@ -1,0 +1,24 @@
+// Persisted PHASE 07.0 security candidate; revalidate before final admission.
+gradle.beforeProject { p ->
+    def patch = { cfg ->
+        cfg.resolutionStrategy.eachDependency { d ->
+            def r = d.requested
+            def key = r.group + ":" + r.name
+            def v = ["org.apache.commons:commons-lang3":"3.18.0",
+                     "org.bitbucket.b_c:jose4j":"0.9.7",
+                     "org.bouncycastle:bcprov-jdk18on":"1.85",
+                     "org.bouncycastle:bcpkix-jdk18on":"1.85",
+                     "org.bouncycastle:bcutil-jdk18on":"1.85",
+                     "org.jdom:jdom2":"2.0.6.1"][key]
+            if (key == "com.google.guava:guava") {
+                v = r.version?.endsWith("-android") ? "33.7.2-android" : "33.7.2-jre"
+            }
+            if (v != null) {
+                d.useVersion(v)
+                d.because("PHASE 07.0 reviewed security remediation pin")
+            }
+        }
+    }
+    p.buildscript.configurations.configureEach(patch)
+    p.configurations.configureEach(patch)
+}

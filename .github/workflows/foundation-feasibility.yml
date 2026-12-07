@@ -8,6 +8,7 @@ on:
       - 'settings.gradle.kts'
       - 'gradle.properties'
       - 'gradle/libs.versions.toml'
+      - 'gradle/security-policy.gradle'
       - 'tools/foundation/**'
 permissions:
   contents: read
@@ -70,12 +71,12 @@ jobs:
           test -x "$MANAGER"
           printf 'SDK=%s\nsdkmanager=%s\n' "$SDK" "$MANAGER" | tee "$E/sdk-paths.txt"
           "$MANAGER" --sdk_root="$SDK" --list_installed | tee "$E/sdk-before.txt"
-          # API 37 base platform uses package revision 37.0 on this runner.
-          if ! test -f "$SDK/platforms/android-37.0/android.jar"; then
-            "$MANAGER" --sdk_root="$SDK" "platforms;android-37.0"
+          # API 37 minor platform 37.1 is required by Compose on this runner.
+          if ! test -f "$SDK/platforms/android-37.1/android.jar"; then
+            "$MANAGER" --sdk_root="$SDK" "platforms;android-37.1"
           fi
-          test -s "$SDK/platforms/android-37.0/android.jar"
-          cat "$SDK/platforms/android-37.0/source.properties" | tee "$E/sdk-platform.txt"
+          test -s "$SDK/platforms/android-37.1/android.jar"
+          cat "$SDK/platforms/android-37.1/source.properties" | tee "$E/sdk-platform.txt"
           "$MANAGER" --sdk_root="$SDK" --list_installed | tee "$E/sdk-after.txt"
       - name: Baseline configuration only
         run: |
@@ -113,30 +114,6 @@ jobs:
           import org.gradle.api.artifacts.component.ModuleComponentIdentifier
           import org.gradle.api.artifacts.result.ResolvedDependencyResult
           import groovy.json.JsonOutput
-          // Temporary diagnostic substitutions, not production admission.
-          gradle.beforeProject { p ->
-              def patch = { cfg ->
-                  cfg.resolutionStrategy.eachDependency { d ->
-                      def r = d.requested
-                      def key = r.group + ":" + r.name
-                      def v = ["org.apache.commons:commons-lang3":"3.18.0",
-                               "org.bitbucket.b_c:jose4j":"0.9.7",
-                               "org.bouncycastle:bcprov-jdk18on":"1.85",
-                               "org.bouncycastle:bcpkix-jdk18on":"1.85",
-                               "org.bouncycastle:bcutil-jdk18on":"1.85",
-                               "org.jdom:jdom2":"2.0.6.1"][key]
-                      if (key == "com.google.guava:guava") {
-                          v = r.version?.endsWith("-android") ? "33.7.2-android" : "33.7.2-jre"
-                      }
-                      if (v != null) {
-                          d.useVersion(v)
-                          d.because("PHASE 07.0 security candidate; diagnostic only")
-                      }
-                  }
-              }
-              p.buildscript.configurations.configureEach(patch)
-              p.configurations.configureEach(patch)
-          }
           gradle.projectsEvaluated {
               def root = gradle.rootProject
               root.tasks.register("foundationResolveOnly") {
@@ -255,7 +232,15 @@ jobs:
               if names==['UNKNOWN']: print('LICENSE_UNKNOWN',c)
           if hits or unknown: sys.exit(1)
           PY
-      - name: AAR metadata and external class inventory
+      - name: Native AGP metadata check (no compilation)
+        run: |
+          set -euo pipefail
+          P="$RUNNER_TEMP/foundation-probe"
+          E="$RUNNER_TEMP/foundation-evidence"
+          gradle -p "$P" --no-daemon --no-build-cache --no-configuration-cache --console=plain :app:checkDebugAarMetadata --dry-run 2>&1 | tee "$E/native-aar-plan.txt"
+          python3 - "$E/native-aar-plan.txt" <<'PY'
+          import pathlib,re,sys
+          tasks=re.findall(r'^(:\S+) SKIPPED
         if: always()
         run: |
           set -euo pipefail
@@ -269,6 +254,19 @@ jobs:
           scopes = json.loads(source.read_text())
           records, metadata, problems, duplicates = {}, {}, [], {}
           android = '{http://schemas.android.com/apk/res/android}'
+          # Exact previously observed legacy AARs. Missing metadata is not inferred as compatibility.
+          legacy = {
+              'androidx.autofill:autofill:1.0.0/autofill-1.0.0.aar': 'c9468f56e05006ea151a426c54957cd0799b8b83a579d2846dd22061f33e5ecd',
+              'androidx.cursoradapter:cursoradapter:1.0.0/cursoradapter-1.0.0.aar': 'a81c8fe78815fa47df5b749deb52727ad11f9397da58b16017f4eb2c11e28564',
+              'androidx.customview:customview:1.0.0/customview-1.0.0.aar': '20e5b8f6526a34595a604f56718da81167c0b40a7a94a57daa355663f2594df2',
+              'androidx.drawerlayout:drawerlayout:1.0.0/drawerlayout-1.0.0.aar': '9402442cdc5a43cf62fb14f8cf98c63342d4d9d9b805c8033c6cf7e802749ac1',
+              'androidx.interpolator:interpolator:1.0.0/interpolator-1.0.0.aar': '33193135a64fe21fa2c35eec6688f1a76e512606c0fc83dc1b689e37add7732a',
+              'androidx.lifecycle:lifecycle-viewmodel:2.11.1/lifecycle-viewmodel-2.11.1.aar': '4b809cf9eb7323d200504e95921feb777ff080215cadb8237742d5ed0ba5b792',
+              'androidx.loader:loader:1.0.0/loader-1.0.0.aar': '11f735cb3b55c458d470bed9e25254375b518b4b1bad6926783a7026db0f5025',
+              'androidx.versionedparcelable:versionedparcelable:1.1.1/versionedparcelable-1.1.1.aar': '57e8d93260d18d5b9007c9eed3c64ad159de90c8609ebfc74a347cbd514535a4',
+              'androidx.viewpager:viewpager:1.0.0/viewpager-1.0.0.aar': '147af4e14a1984010d8f155e5e19d781f03c1d70dfed02a8e0d18428b8fc8682',
+          }
+          legacy_seen = set()
           def class_names(z):
               return {n for n in z.namelist() if n.endswith('.class') and not n.startswith('META-INF/') and n.rsplit('/',1)[-1] != 'module-info.class'}
           for scope, rows in scopes.items():
@@ -298,8 +296,24 @@ jobs:
                                   k,v=line.split('=',1); props[k.strip()]=v.strip()
                       info = metadata.setdefault(key, {'properties':props,'manifestMinSdk':None,'scopes':[]})
                       info['scopes'].append(scope)
-                      if not props: problems.append('No AAR metadata: '+key)
-                      for prop,limit in [('minCompileSdk',37),('minCompileSdkExtension',22)]:
+                      if not props:
+                          if legacy.get(key)==digest:
+                              legacy_seen.add(key)
+                          else:
+                              problems.append('Unreviewed missing AAR metadata: '+key)
+                      if props:
+                          major=props.get('minCompileSdk','1')
+                          minor=props.get('minCompileMinorSdk','0')
+                          if not major.isdigit() or not minor.isdigit() or (int(major),int(minor))>(37,1):
+                              problems.append(key+' minCompileSdk='+major+'.'+minor)
+                          agp=props.get('minAndroidGradlePluginVersion','1.0.0')
+                          if not all(x.isdigit() for x in agp.split('.')) or tuple(map(int,agp.split('.')))>(9,4,1):
+                              problems.append(key+' minAgp='+agp)
+                          for prop in ['aarFormatVersion','aarMetadataVersion']:
+                              if props.get(prop)!='1.0': problems.append(key+' '+prop+'='+str(props.get(prop)))
+                          if props.get('coreLibraryDesugaringEnabled','false')!='false':
+                              problems.append(key+' requires desugaring review')
+                      for prop,limit in [('minCompileSdkExtension',0)]:
                           val=props.get(prop)
                           if val is not None and (not val.isdigit() or int(val)>limit):
                               problems.append(key+' '+prop+'='+val)
@@ -325,6 +339,129 @@ jobs:
           (e/'artifact-sha256.json').write_text(json.dumps(records,indent=2,sort_keys=True))
           (e/'aar-metadata.json').write_text(json.dumps(metadata,indent=2,sort_keys=True))
           (e/'duplicate-classes.json').write_text(json.dumps(duplicates,indent=2,sort_keys=True))
+          (e/'legacy-aar-metadata.json').write_text(json.dumps(sorted(legacy_seen),indent=2))
+          (e/'artifact-audit-problems.json').write_text(json.dumps(problems,indent=2))
+          msg=f'ARTIFACT_AUDIT {len(records)} external files; {len(metadata)} AARs; {count} duplicate class observations; {len(problems)} metadata/integrity issues. Not a full build or admission.'
+          print(msg)
+          (e/'artifact-audit-status.txt').write_text(msg+'\n')
+          for p in problems[:50]: print('ARTIFACT_ISSUE',p)
+          for scope,items in duplicates.items():
+              for n,v in list(sorted(items.items()))[:15]: print('DUPLICATE_CLASS',scope,n,' | '.join(v))
+          if not records or not metadata or count or problems: sys.exit(1)
+          PY
+      - name: Upload diagnostic evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: foundation-feasibility-evidence
+          path: ${{ runner.temp }}/foundation-evidence/
+          retention-days: 7
+          if-no-files-found: error
+,pathlib.Path(sys.argv[1]).read_text(),re.M)
+          if not tasks or any(t.split(':')[-1] not in ('checkDebugAarMetadata','writeDebugAarMetadata') for t in tasks):
+              raise SystemExit('Unexpected task graph; refusing execution: '+str(tasks))
+          PY
+          gradle -p "$P" --no-daemon --no-build-cache --no-configuration-cache --console=plain :app:checkDebugAarMetadata 2>&1 | tee "$E/native-aar-check.txt"
+      - name: AAR metadata and external class inventory
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/foundation-evidence" <<'PY'
+          import collections, hashlib, io, json, pathlib, sys, zipfile, xml.etree.ElementTree as ET
+          e = pathlib.Path(sys.argv[1])
+          source = e/'external-artifacts.json'
+          if not source.exists():
+              (e/'artifact-audit-status.txt').write_text('NOT RUN: no external artifact inventory\n')
+              sys.exit(1)
+          scopes = json.loads(source.read_text())
+          records, metadata, problems, duplicates = {}, {}, [], {}
+          android = '{http://schemas.android.com/apk/res/android}'
+          # Exact previously observed legacy AARs. Missing metadata is not inferred as compatibility.
+          legacy = {
+              'androidx.autofill:autofill:1.0.0/autofill-1.0.0.aar': 'c9468f56e05006ea151a426c54957cd0799b8b83a579d2846dd22061f33e5ecd',
+              'androidx.cursoradapter:cursoradapter:1.0.0/cursoradapter-1.0.0.aar': 'a81c8fe78815fa47df5b749deb52727ad11f9397da58b16017f4eb2c11e28564',
+              'androidx.customview:customview:1.0.0/customview-1.0.0.aar': '20e5b8f6526a34595a604f56718da81167c0b40a7a94a57daa355663f2594df2',
+              'androidx.drawerlayout:drawerlayout:1.0.0/drawerlayout-1.0.0.aar': '9402442cdc5a43cf62fb14f8cf98c63342d4d9d9b805c8033c6cf7e802749ac1',
+              'androidx.interpolator:interpolator:1.0.0/interpolator-1.0.0.aar': '33193135a64fe21fa2c35eec6688f1a76e512606c0fc83dc1b689e37add7732a',
+              'androidx.lifecycle:lifecycle-viewmodel:2.11.1/lifecycle-viewmodel-2.11.1.aar': '4b809cf9eb7323d200504e95921feb777ff080215cadb8237742d5ed0ba5b792',
+              'androidx.loader:loader:1.0.0/loader-1.0.0.aar': '11f735cb3b55c458d470bed9e25254375b518b4b1bad6926783a7026db0f5025',
+              'androidx.versionedparcelable:versionedparcelable:1.1.1/versionedparcelable-1.1.1.aar': '57e8d93260d18d5b9007c9eed3c64ad159de90c8609ebfc74a347cbd514535a4',
+              'androidx.viewpager:viewpager:1.0.0/viewpager-1.0.0.aar': '147af4e14a1984010d8f155e5e19d781f03c1d70dfed02a8e0d18428b8fc8682',
+          }
+          legacy_seen = set()
+          def class_names(z):
+              return {n for n in z.namelist() if n.endswith('.class') and not n.startswith('META-INF/') and n.rsplit('/',1)[-1] != 'module-info.class'}
+          for scope, rows in scopes.items():
+              owners = collections.defaultdict(set)
+              for row in rows:
+                  f = pathlib.Path(row['path'])
+                  c = row['coordinate']
+                  key = c + '/' + f.name
+                  digest = hashlib.file_digest(f.open('rb'), 'sha256').hexdigest()
+                  if key in records and records[key]['sha256'] != digest:
+                      problems.append('Same coordinate/file different hash: '+key)
+                  rec = records.setdefault(key, {'sha256':digest,'size':f.stat().st_size,'scopes':[]})
+                  rec['scopes'].append(scope)
+                  if scope not in (':app:debugCompileClasspath',':app:debugRuntimeClasspath'):
+                      continue
+                  if f.suffix not in ('.jar','.aar'):
+                      continue
+                  with zipfile.ZipFile(f) as z:
+                      if f.suffix == '.jar':
+                          for n in class_names(z): owners[n].add(key)
+                          continue
+                      props = {}
+                      meta = 'META-INF/com/android/build/gradle/aar-metadata.properties'
+                      if meta in z.namelist():
+                          for line in z.read(meta).decode().splitlines():
+                              if '=' in line and not line.startswith('#'):
+                                  k,v=line.split('=',1); props[k.strip()]=v.strip()
+                      info = metadata.setdefault(key, {'properties':props,'manifestMinSdk':None,'scopes':[]})
+                      info['scopes'].append(scope)
+                      if not props:
+                          if legacy.get(key)==digest:
+                              legacy_seen.add(key)
+                          else:
+                              problems.append('Unreviewed missing AAR metadata: '+key)
+                      if props:
+                          major=props.get('minCompileSdk','1')
+                          minor=props.get('minCompileMinorSdk','0')
+                          if not major.isdigit() or not minor.isdigit() or (int(major),int(minor))>(37,1):
+                              problems.append(key+' minCompileSdk='+major+'.'+minor)
+                          agp=props.get('minAndroidGradlePluginVersion','1.0.0')
+                          if not all(x.isdigit() for x in agp.split('.')) or tuple(map(int,agp.split('.')))>(9,4,1):
+                              problems.append(key+' minAgp='+agp)
+                          for prop in ['aarFormatVersion','aarMetadataVersion']:
+                              if props.get(prop)!='1.0': problems.append(key+' '+prop+'='+str(props.get(prop)))
+                          if props.get('coreLibraryDesugaringEnabled','false')!='false':
+                              problems.append(key+' requires desugaring review')
+                      for prop,limit in [('minCompileSdkExtension',0)]:
+                          val=props.get(prop)
+                          if val is not None and (not val.isdigit() or int(val)>limit):
+                              problems.append(key+' '+prop+'='+val)
+                      if 'AndroidManifest.xml' not in z.namelist():
+                          problems.append('Missing manifest: '+key)
+                      else:
+                          try:
+                              root=ET.fromstring(z.read('AndroidManifest.xml'))
+                              uses=root.find('uses-sdk')
+                              value=uses.get(android+'minSdkVersion') if uses is not None else None
+                              info['manifestMinSdk']=value
+                              if value is not None and (not value.isdigit() or int(value)>28):
+                                  problems.append(key+' minSdk='+value)
+                          except ET.ParseError:
+                              problems.append('Manifest parse required: '+key)
+                      for name in z.namelist():
+                          if name=='classes.jar' or (name.startswith('libs/') and name.endswith('.jar')):
+                              with zipfile.ZipFile(io.BytesIO(z.read(name))) as j:
+                                  for n in class_names(j): owners[n].add(key+'!'+name)
+              duplicates[scope]={n:sorted(v) for n,v in owners.items() if len(v)>1}
+          count=sum(len(v) for v in duplicates.values())
+          problems=sorted(set(problems))
+          (e/'artifact-sha256.json').write_text(json.dumps(records,indent=2,sort_keys=True))
+          (e/'aar-metadata.json').write_text(json.dumps(metadata,indent=2,sort_keys=True))
+          (e/'duplicate-classes.json').write_text(json.dumps(duplicates,indent=2,sort_keys=True))
+          (e/'legacy-aar-metadata.json').write_text(json.dumps(sorted(legacy_seen),indent=2))
           (e/'artifact-audit-problems.json').write_text(json.dumps(problems,indent=2))
           msg=f'ARTIFACT_AUDIT {len(records)} external files; {len(metadata)} AARs; {count} duplicate class observations; {len(problems)} metadata/integrity issues. Not a full build or admission.'
           print(msg)
