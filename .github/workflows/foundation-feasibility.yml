@@ -145,6 +145,7 @@ jobs:
                       def errors = []
                       def scopes = [:]
                       def edges = [:]
+                      def artifacts = [:]
                       root.allprojects.each { p ->
                           def configs = p.configurations.findAll { it.canBeResolved && it.name in ["debugCompileClasspath", "debugRuntimeClasspath", "compileClasspath", "runtimeClasspath", "foundationProcessor"] }
                           def bc = p.buildscript.configurations.findByName("classpath")
@@ -156,6 +157,13 @@ jobs:
                               def scope = p.path + ":" + c.name
                               scopes[scope] = []
                               edges[scope] = result.allDependencies.findAll { it instanceof ResolvedDependencyResult }.collect { [from:it.from.id.displayName, requested:it.requested.displayName, selected:it.selected.id.displayName] }
+                              // External artifacts only; never consume or build local project outputs.
+                              def view = c.incoming.artifactView {
+                                  componentFilter { it instanceof ModuleComponentIdentifier }
+                              }
+                              artifacts[scope] = view.artifacts.artifacts.collect { a ->
+                                  [coordinate:a.id.componentIdentifier.displayName, path:a.file.absolutePath, name:a.file.name]
+                              }
                               result.allComponents.each { comp ->
                                   if (comp.id instanceof ModuleComponentIdentifier) {
                                       def coordinate = comp.id.group + ":" + comp.id.module + ":" + comp.id.version
@@ -165,6 +173,7 @@ jobs:
                               }
                           }
                       }
+                      new File(System.getenv("FOUNDATION_EVIDENCE"), "external-artifacts.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(artifacts))
                       new File(System.getenv("FOUNDATION_EVIDENCE"), "scopes.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(scopes))
                       new File(System.getenv("FOUNDATION_EVIDENCE"), "edges.json").text = JsonOutput.prettyPrint(JsonOutput.toJson(edges))
                       new File(System.getenv("FOUNDATION_EVIDENCE"), "resolved-coordinates.txt").text = coords.join("\n") + "\n"
@@ -245,6 +254,85 @@ jobs:
           for c,names in licenses.items():
               if names==['UNKNOWN']: print('LICENSE_UNKNOWN',c)
           if hits or unknown: sys.exit(1)
+          PY
+      - name: AAR metadata and external class inventory
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/foundation-evidence" <<'PY'
+          import collections, hashlib, io, json, pathlib, sys, zipfile, xml.etree.ElementTree as ET
+          e = pathlib.Path(sys.argv[1])
+          source = e/'external-artifacts.json'
+          if not source.exists():
+              (e/'artifact-audit-status.txt').write_text('NOT RUN: no external artifact inventory\n')
+              sys.exit(1)
+          scopes = json.loads(source.read_text())
+          records, metadata, problems, duplicates = {}, {}, [], {}
+          android = '{http://schemas.android.com/apk/res/android}'
+          def class_names(z):
+              return {n for n in z.namelist() if n.endswith('.class') and not n.startswith('META-INF/') and n.rsplit('/',1)[-1] != 'module-info.class'}
+          for scope, rows in scopes.items():
+              owners = collections.defaultdict(set)
+              for row in rows:
+                  f = pathlib.Path(row['path'])
+                  c = row['coordinate']
+                  key = c + '/' + f.name
+                  digest = hashlib.file_digest(f.open('rb'), 'sha256').hexdigest()
+                  if key in records and records[key]['sha256'] != digest:
+                      problems.append('Same coordinate/file different hash: '+key)
+                  rec = records.setdefault(key, {'sha256':digest,'size':f.stat().st_size,'scopes':[]})
+                  rec['scopes'].append(scope)
+                  if scope not in (':app:debugCompileClasspath',':app:debugRuntimeClasspath'):
+                      continue
+                  if f.suffix not in ('.jar','.aar'):
+                      continue
+                  with zipfile.ZipFile(f) as z:
+                      if f.suffix == '.jar':
+                          for n in class_names(z): owners[n].add(key)
+                          continue
+                      props = {}
+                      meta = 'META-INF/com/android/build/gradle/aar-metadata.properties'
+                      if meta in z.namelist():
+                          for line in z.read(meta).decode().splitlines():
+                              if '=' in line and not line.startswith('#'):
+                                  k,v=line.split('=',1); props[k.strip()]=v.strip()
+                      info = metadata.setdefault(key, {'properties':props,'manifestMinSdk':None,'scopes':[]})
+                      info['scopes'].append(scope)
+                      if not props: problems.append('No AAR metadata: '+key)
+                      for prop,limit in [('minCompileSdk',37),('minCompileSdkExtension',22)]:
+                          val=props.get(prop)
+                          if val is not None and (not val.isdigit() or int(val)>limit):
+                              problems.append(key+' '+prop+'='+val)
+                      if 'AndroidManifest.xml' not in z.namelist():
+                          problems.append('Missing manifest: '+key)
+                      else:
+                          try:
+                              root=ET.fromstring(z.read('AndroidManifest.xml'))
+                              uses=root.find('uses-sdk')
+                              value=uses.get(android+'minSdkVersion') if uses is not None else None
+                              info['manifestMinSdk']=value
+                              if value is not None and (not value.isdigit() or int(value)>28):
+                                  problems.append(key+' minSdk='+value)
+                          except ET.ParseError:
+                              problems.append('Manifest parse required: '+key)
+                      for name in z.namelist():
+                          if name=='classes.jar' or (name.startswith('libs/') and name.endswith('.jar')):
+                              with zipfile.ZipFile(io.BytesIO(z.read(name))) as j:
+                                  for n in class_names(j): owners[n].add(key+'!'+name)
+              duplicates[scope]={n:sorted(v) for n,v in owners.items() if len(v)>1}
+          count=sum(len(v) for v in duplicates.values())
+          problems=sorted(set(problems))
+          (e/'artifact-sha256.json').write_text(json.dumps(records,indent=2,sort_keys=True))
+          (e/'aar-metadata.json').write_text(json.dumps(metadata,indent=2,sort_keys=True))
+          (e/'duplicate-classes.json').write_text(json.dumps(duplicates,indent=2,sort_keys=True))
+          (e/'artifact-audit-problems.json').write_text(json.dumps(problems,indent=2))
+          msg=f'ARTIFACT_AUDIT {len(records)} external files; {len(metadata)} AARs; {count} duplicate class observations; {len(problems)} metadata/integrity issues. Not a full build or admission.'
+          print(msg)
+          (e/'artifact-audit-status.txt').write_text(msg+'\n')
+          for p in problems[:50]: print('ARTIFACT_ISSUE',p)
+          for scope,items in duplicates.items():
+              for n,v in list(sorted(items.items()))[:15]: print('DUPLICATE_CLASS',scope,n,' | '.join(v))
+          if not records or not metadata or count or problems: sys.exit(1)
           PY
       - name: Upload diagnostic evidence only
         if: always()
