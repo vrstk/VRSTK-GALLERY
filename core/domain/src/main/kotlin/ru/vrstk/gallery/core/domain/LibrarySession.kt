@@ -1,5 +1,6 @@
 package ru.vrstk.gallery.core.domain
 
+import java.util.concurrent.CancellationException
 import ru.vrstk.gallery.core.model.*
 
 enum class LibraryStatus { NOT_LOADED, READY, PARTIAL, DENIED, CANCELED, UNAVAILABLE, CONFLICT }
@@ -38,27 +39,48 @@ class LibrarySession(
 
     suspend fun refresh(nowMillis: Long, canceled: () -> Boolean = { false }): LibraryView {
         require(nowMillis >= 0)
-        if (!authorized()) return fail(LibraryStatus.DENIED)
-        if (canceled()) return fail(LibraryStatus.CANCELED)
-        val before = store.load(grant)
-        if (!authorized()) return fail(LibraryStatus.DENIED)
-        if (before == null || before.grant != grant) return fail(LibraryStatus.CONFLICT)
-        val scan = scanner.scan(grant, rootDocument, canceled)
-        if (!authorized() || scan.status == ScanStatus.DENIED) return fail(LibraryStatus.DENIED)
-        if (canceled() || scan.status == ScanStatus.CANCELED) return fail(LibraryStatus.CANCELED)
-        if (scan.status == ScanStatus.UNAVAILABLE) return fail(LibraryStatus.UNAVAILABLE)
-        val update = IndexReconciler.apply(before, ScanBatch(grant, before.sequence, scan, nowMillis), grant, newIds)
-        if (update !is IndexUpdate.Accepted) return fail(LibraryStatus.CONFLICT)
-        if (!authorized()) return fail(LibraryStatus.DENIED)
-        if (canceled()) return fail(LibraryStatus.CANCELED)
-        val committed = store.commit(before, update)
-        // A commit can finish during revocation/cancellation; never publish its stale projection.
-        if (!authorized()) return fail(LibraryStatus.DENIED)
-        if (canceled()) return fail(LibraryStatus.CANCELED)
-        if (!committed) return fail(LibraryStatus.CONFLICT)
-        index = update.next
-        status = if (scan.status == ScanStatus.PARTIAL) LibraryStatus.PARTIAL else LibraryStatus.READY
-        return view()
+        // A refresh must not expose the previous projection, even if an adapter throws.
+        index = null
+        status = LibraryStatus.NOT_LOADED
+        try {
+            if (!authorized()) return fail(LibraryStatus.DENIED)
+            if (canceled()) return fail(LibraryStatus.CANCELED)
+            val before = store.load(grant)
+            if (!authorized()) return fail(LibraryStatus.DENIED)
+            if (before == null || before.grant != grant) return fail(LibraryStatus.CONFLICT)
+            val scan = scanner.scan(grant, rootDocument, canceled)
+            if (!authorized() || scan.status == ScanStatus.DENIED) return fail(LibraryStatus.DENIED)
+            if (canceled() || scan.status == ScanStatus.CANCELED) return fail(LibraryStatus.CANCELED)
+            if (scan.status == ScanStatus.UNAVAILABLE) return fail(LibraryStatus.UNAVAILABLE)
+            val update = IndexReconciler.apply(before, ScanBatch(grant, before.sequence, scan, nowMillis), grant, newIds)
+            if (update !is IndexUpdate.Accepted) return fail(LibraryStatus.CONFLICT)
+            if (!authorized()) return fail(LibraryStatus.DENIED)
+            if (canceled()) return fail(LibraryStatus.CANCELED)
+            val committed = try {
+                store.commit(before, update)
+            } catch (e: SecurityException) {
+                throw e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Lost commit acknowledgement is ambiguous: reload and reconcile on a new refresh.
+                return fail(if (closed) LibraryStatus.DENIED else LibraryStatus.CONFLICT)
+            }
+            // A commit can finish during revocation/cancellation; never publish its stale projection.
+            if (!authorized()) return fail(LibraryStatus.DENIED)
+            if (canceled()) return fail(LibraryStatus.CANCELED)
+            if (!committed) return fail(LibraryStatus.CONFLICT)
+            index = update.next
+            status = if (scan.status == ScanStatus.PARTIAL) LibraryStatus.PARTIAL else LibraryStatus.READY
+            return view()
+        } catch (_: SecurityException) {
+            return fail(LibraryStatus.DENIED)
+        } catch (e: CancellationException) {
+            fail(if (closed) LibraryStatus.DENIED else LibraryStatus.CANCELED)
+            throw e
+        } catch (_: Exception) {
+            return fail(if (closed) LibraryStatus.DENIED else LibraryStatus.UNAVAILABLE)
+        }
     }
 
     fun view(): LibraryView {
