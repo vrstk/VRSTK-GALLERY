@@ -1,0 +1,86 @@
+package ru.vrstk.gallery.core.domain
+
+import ru.vrstk.gallery.core.model.*
+
+enum class LibraryStatus { NOT_LOADED, READY, PARTIAL, DENIED, CANCELED, UNAVAILABLE, CONFLICT }
+data class LibraryView(val status: LibraryStatus, val revision: Long?, val library: PublicLibrary?)
+
+// Single-worker, public-only coordinator for a verified root binding. The composition root
+// owns root registration, grant epochs, cancellation, and invalidation of already rendered UI.
+// A session must not be reused across a reconnect or account change.
+class LibrarySession(
+    private val tree: ReadOnlyTree,
+    private val grant: ReadGrant,
+    private val rootDocument: DocumentId,
+    private val store: PublicIndexStore,
+    private val allowedLocation: (IndexRow) -> Boolean,
+    private val newIds: () -> Pair<AssetId, LocationId>,
+    maxEntries: Int = 10_000
+) {
+    private val scanner = ReadOnlyScanner(tree, maxEntries)
+    private var index: RootIndex? = null
+    private var status = LibraryStatus.NOT_LOADED
+    private var closed = false
+
+    private fun authorized(): Boolean {
+        if (closed) return false
+        val current = try { tree.isCurrent(grant) } catch (_: SecurityException) { false }
+        if (!current) close()
+        return current
+    }
+
+    fun close() { closed = true; index = null; status = LibraryStatus.DENIED }
+    private fun fail(reason: LibraryStatus): LibraryView {
+        if (reason == LibraryStatus.DENIED) close()
+        else { index = null; status = reason }
+        return LibraryView(status, null, null)
+    }
+
+    suspend fun refresh(nowMillis: Long, canceled: () -> Boolean = { false }): LibraryView {
+        require(nowMillis >= 0)
+        if (!authorized()) return fail(LibraryStatus.DENIED)
+        if (canceled()) return fail(LibraryStatus.CANCELED)
+        val before = store.load(grant)
+        if (!authorized()) return fail(LibraryStatus.DENIED)
+        if (before == null || before.grant != grant) return fail(LibraryStatus.CONFLICT)
+        val scan = scanner.scan(grant, rootDocument, canceled)
+        if (!authorized() || scan.status == ScanStatus.DENIED) return fail(LibraryStatus.DENIED)
+        if (canceled() || scan.status == ScanStatus.CANCELED) return fail(LibraryStatus.CANCELED)
+        if (scan.status == ScanStatus.UNAVAILABLE) return fail(LibraryStatus.UNAVAILABLE)
+        val update = IndexReconciler.apply(before, ScanBatch(grant, before.sequence, scan, nowMillis), grant, newIds)
+        if (update !is IndexUpdate.Accepted) return fail(LibraryStatus.CONFLICT)
+        if (!authorized()) return fail(LibraryStatus.DENIED)
+        if (canceled()) return fail(LibraryStatus.CANCELED)
+        val committed = store.commit(before, update)
+        // A commit can finish during revocation/cancellation; never publish its stale projection.
+        if (!authorized()) return fail(LibraryStatus.DENIED)
+        if (canceled()) return fail(LibraryStatus.CANCELED)
+        if (!committed) return fail(LibraryStatus.CONFLICT)
+        index = update.next
+        status = if (scan.status == ScanStatus.PARTIAL) LibraryStatus.PARTIAL else LibraryStatus.READY
+        return view()
+    }
+
+    fun view(): LibraryView {
+        if (!authorized()) return fail(LibraryStatus.DENIED)
+        val snapshot = index ?: return LibraryView(status, null, null)
+        // One asset per location in this first increment. Duplicate identity fails closed.
+        if (snapshot.rows.map { it.assetId }.distinct().size != snapshot.rows.size) return fail(LibraryStatus.CONFLICT)
+        val rows = try { snapshot.rows.filter { it.availability == Availability.AVAILABLE && allowedLocation(it) } }
+            catch (_: SecurityException) { return fail(LibraryStatus.DENIED) }
+        if (!authorized()) return fail(LibraryStatus.DENIED)
+        val assets = rows.map { MediaAsset(it.assetId, it.entry.name, it.kind, PrivacyScope.PUBLIC, it.importedAtMillis) }
+        val library = PublicLibrary(assets, emptyList(), assets.map { it.id }.toSet(), emptySet())
+        return LibraryView(status, snapshot.sequence, library)
+    }
+
+    // Window belongs to the current index revision and authorized selection, not a file URI.
+    fun viewer(target: AssetId, expectedRevision: Long, filter: MediaFilter = MediaFilter.ALL): ViewerWindow? {
+        val view = view()
+        if (view.revision != expectedRevision) return null
+        val items = view.library?.gallery(filter) ?: return null
+        val i = items.indexOfFirst { it.id == target }
+        if (i < 0 || !authorized()) return null
+        return ViewerWindow(expectedRevision, target, items.getOrNull(i - 1)?.id, items.getOrNull(i + 1)?.id)
+    }
+}
