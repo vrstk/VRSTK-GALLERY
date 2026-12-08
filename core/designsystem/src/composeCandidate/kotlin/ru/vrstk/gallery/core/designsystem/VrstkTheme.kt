@@ -1,0 +1,54 @@
+package ru.vrstk.gallery.core.designsystem
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import ru.vrstk.gallery.core.model.ThemeMode
+
+private val Light = lightColorScheme(
+    primary = Color(0xFFFACC15), onPrimary = Color(0xFF09090B),
+    background = Color(0xFFFAFAFA), onBackground = Color(0xFF18181B),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF18181B),
+    surfaceContainer = Color(0xFFF4F4F5), surfaceVariant = Color(0xFFE4E4E7),
+    onSurfaceVariant = Color(0xFF52525B), outline = Color(0xFF71717A),
+    secondaryContainer = Color(0xFFFEF3C7), onSecondaryContainer = Color(0xFF18181B),
+    error = Color(0xFFB91C1C), onError = Color(0xFFFFFFFF)
+)
+private val Dark = darkColorScheme(
+    primary = Color(0xFFFACC15), onPrimary = Color(0xFF09090B),
+    background = Color(0xFF09090B), onBackground = Color(0xFFFAFAFA),
+    surface = Color(0xFF18181B), onSurface = Color(0xFFFAFAFA),
+    surfaceContainer = Color(0xFF27272A), surfaceVariant = Color(0xFF323236),
+    onSurfaceVariant = Color(0xFFA1A1AA), outline = Color(0xFFA1A1AA),
+    secondaryContainer = Color(0xFF3F3107), onSecondaryContainer = Color(0xFFFAFAFA),
+    error = Color(0xFFFCA5A5), onError = Color(0xFF450A0A)
+)
+// Native Fira Sans resources are pending provenance and license review.
+// Use the platform font temporarily; do not claim design acceptance.
+private val VrstkType = Typography(
+    headlineLarge = TextStyle(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold),
+    headlineSmall = TextStyle(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold),
+    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+    labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
+    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+)
+
+@Composable
+fun VrstkTheme(mode: ThemeMode, content: @Composable () -> Unit) {
+    val dark = when (mode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    MaterialTheme(colorScheme = if (dark) Dark else Light, typography = VrstkType, content = content)
+}
