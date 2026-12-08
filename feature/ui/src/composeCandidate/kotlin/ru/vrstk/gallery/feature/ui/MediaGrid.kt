@@ -1,5 +1,6 @@
 package ru.vrstk.gallery.feature.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ru.vrstk.gallery.core.model.AssetId
 import ru.vrstk.gallery.core.model.GalleryLayout
 import ru.vrstk.gallery.core.model.MediaKind
 import ru.vrstk.gallery.core.model.PublicMedia
@@ -20,7 +22,8 @@ import ru.vrstk.gallery.core.model.PublicMedia
 // Thumbnail rendering and opening files require separately verified ports.
 // No fake images, file handles or network access.
 @Composable
-fun MediaGrid(items: List<PublicMedia>, layout: GalleryLayout, modifier: Modifier = Modifier) {
+fun MediaGrid(items: List<PublicMedia>, layout: GalleryLayout, modifier: Modifier = Modifier,
+              onSelect: ((AssetId) -> Unit)? = null) {
     if (items.isEmpty()) {
         Box(modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
             Text("Нет доступных медиа")
@@ -36,7 +39,9 @@ fun MediaGrid(items: List<PublicMedia>, layout: GalleryLayout, modifier: Modifie
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             items(items, key = { it.id.value }) { item ->
-                OutlinedCard(Modifier.fillMaxWidth()) {
+                OutlinedCard(Modifier.fillMaxWidth().then(
+                    if (onSelect == null) Modifier else Modifier.clickable { onSelect(item.id) }
+                )) {
                     Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Surface(Modifier.fillMaxWidth().aspectRatio(1f), color = MaterialTheme.colorScheme.surfaceVariant) {
                             Box(contentAlignment = Alignment.Center) {
@@ -51,7 +56,9 @@ fun MediaGrid(items: List<PublicMedia>, layout: GalleryLayout, modifier: Modifie
     } else {
         LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(items, key = { it.id.value }) { item ->
-                OutlinedCard(Modifier.fillMaxWidth()) {
+                OutlinedCard(Modifier.fillMaxWidth().then(
+                    if (onSelect == null) Modifier else Modifier.clickable { onSelect(item.id) }
+                )) {
                     Row(Modifier.padding(12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(kindLabel(item.kind), style = MaterialTheme.typography.labelMedium)
                         Spacer(Modifier.width(12.dp))
