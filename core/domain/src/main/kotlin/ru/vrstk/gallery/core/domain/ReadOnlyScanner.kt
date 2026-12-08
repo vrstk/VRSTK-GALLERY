@@ -1,0 +1,64 @@
+package ru.vrstk.gallery.core.domain
+
+import java.util.ArrayDeque
+import java.util.Locale
+import ru.vrstk.gallery.core.model.*
+
+// Adapter must enforce the selected root and return at most limit rows.
+// A partial page is never considered a complete directory; no implicit missing/delete policy.
+interface ReadOnlyTree {
+    fun isCurrent(grant: ReadGrant): Boolean
+    fun children(grant: ReadGrant, parent: DocumentId, limit: Int): DirectoryListing
+}
+
+class ReadOnlyScanner(private val tree: ReadOnlyTree, private val maxEntries: Int = 10_000) {
+    init { require(maxEntries in 1..100_000) }
+
+    fun scan(grant: ReadGrant, rootDocument: DocumentId, canceled: () -> Boolean = { false }): ScanResult {
+        val pending = ArrayDeque<DocumentId>()
+        val seen = hashSetOf(rootDocument)
+        val media = mutableListOf<IndexedCandidate>()
+        var inspected = 0
+        var partial = false
+        pending.add(rootDocument)
+        fun result(status: ScanStatus) = if (status == ScanStatus.DENIED || status == ScanStatus.CANCELED)
+            ScanResult(status, emptyList(), 0) else ScanResult(status, media.toList(), inspected)
+        fun authorized() = try { tree.isCurrent(grant) } catch (_: SecurityException) { false }
+        while (pending.isNotEmpty()) {
+            if (!authorized()) return result(ScanStatus.DENIED)
+            if (canceled()) return result(ScanStatus.CANCELED)
+            if (inspected == maxEntries) { partial = true; break }
+            val parent = pending.removeFirst()
+            val remaining = maxEntries - inspected
+            val listing = try { tree.children(grant, parent, remaining) }
+                catch (_: SecurityException) { return result(ScanStatus.DENIED) }
+            if (!authorized() || listing.status == ListingStatus.DENIED) return result(ScanStatus.DENIED)
+            if (listing.status == ListingStatus.UNAVAILABLE) return result(ScanStatus.UNAVAILABLE)
+            if (listing.status == ListingStatus.PARTIAL || listing.entries.size > remaining) partial = true
+            for (entry in listing.entries.take(remaining)) {
+                if (canceled()) return result(ScanStatus.CANCELED)
+                inspected++
+                if (entry.parent != parent || !seen.add(entry.id) || entry.name.isBlank()) {
+                    partial = true
+                    continue
+                }
+                if (entry.directory) pending.add(entry.id)
+                else kind(entry.mime)?.let { media.add(IndexedCandidate(entry, it)) }
+            }
+        }
+        if (!authorized()) return result(ScanStatus.DENIED)
+        if (canceled()) return result(ScanStatus.CANCELED)
+        return result(if (partial) ScanStatus.PARTIAL else ScanStatus.COMPLETE)
+    }
+
+    // MIME classification is metadata, not proof that the content can be decoded.
+    private fun kind(mime: String?): MediaKind? {
+        val value = mime?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT) ?: return null
+        return when {
+            value == "image/gif" -> MediaKind.GIF
+            value.startsWith("image/") && value.length > 6 -> MediaKind.PHOTO
+            value.startsWith("video/") && value.length > 6 -> MediaKind.VIDEO
+            else -> null
+        }
+    }
+}
