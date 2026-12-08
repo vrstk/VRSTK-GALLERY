@@ -12,7 +12,8 @@ import androidx.compose.ui.unit.dp
 import ru.vrstk.gallery.core.designsystem.VrstkTheme
 import ru.vrstk.gallery.core.domain.ShellAction
 import ru.vrstk.gallery.core.domain.ShellReducer
-import ru.vrstk.gallery.core.domain.PublicLibrary
+import ru.vrstk.gallery.core.domain.LibraryView
+import ru.vrstk.gallery.core.domain.LibraryStatus
 import ru.vrstk.gallery.core.domain.ShellPreferences
 import ru.vrstk.gallery.core.domain.ShellPreferencesCodec
 import ru.vrstk.gallery.core.model.*
@@ -26,10 +27,16 @@ import ru.vrstk.gallery.core.model.*
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GalleryShell(
-    library: PublicLibrary? = null,
+    libraryView: LibraryView = LibraryView(LibraryStatus.NOT_LOADED, null, null),
     initialPreferences: ShellPreferences = ShellPreferences(),
-    onPreferencesChanged: (ShellPreferences) -> Unit = {}
+    onPreferencesChanged: (ShellPreferences) -> Unit = {},
+    onChooseFolder: (() -> Unit)? = null,
+    onRefresh: (() -> Unit)? = null,
+    onSelectMedia: ((AssetId, Long, MediaFilter) -> Unit)? = null
 ) {
+    // Host revalidates the session and revision before serving any selected media.
+    val library = libraryView.library.takeIf { libraryView.status == LibraryStatus.READY || libraryView.status == LibraryStatus.PARTIAL }
+    val revision = libraryView.revision
     var state by remember { mutableStateOf(ShellPreferencesCodec.restore(initialPreferences)) }
     fun dispatch(action: ShellAction) {
         val next = ShellReducer.reduce(state, action)
@@ -42,10 +49,10 @@ fun GalleryShell(
         if (state.onboarding) {
             Scaffold(bottomBar = {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
-                    Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { onChooseFolder?.invoke() }, enabled = onChooseFolder != null, modifier = Modifier.fillMaxWidth()) {
                         Text("Выбрать папку")
                     }
-                    Text("Подключение папок ещё не реализовано.")
+                    if (onChooseFolder == null) Text("Подключение папок ещё не реализовано.")
                     TextButton(onClick = { dispatch(ShellAction.SkipOnboarding) }) { Text("Пропустить") }
                 }
             }) { padding ->
@@ -53,7 +60,7 @@ fun GalleryShell(
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("VRSTK GALLERY", style = MaterialTheme.typography.headlineSmall)
                     Text("Ваши фотографии, видео и коллекции")
-                    Text("Аккаунт приложения не требуется. На этом этапе доступ к файлам не запрашивается.")
+                    Text("Аккаунт приложения не требуется. Доступ предоставляется только к выбранной папке.")
                 }
             }
         } else {
@@ -151,10 +158,23 @@ fun GalleryShell(
                                     OutlinedButton(onClick = { dispatch(ShellAction.OpenOverlay(ShellOverlay.SORT)) }) {
                                         Text(if (state.layout == GalleryLayout.GRID) "Сетка · Вид" else "Список · Вид")
                                     }
-                                    if (library == null) {
-                                        Text("Индекс медиа не подключён")
-                                        Text("Файлы не сканируются. Импорт будет доступен после реализации хранилищ.")
-                                    } else MediaGrid(library.gallery(state.filter), state.layout, Modifier.weight(1f))
+                                    Text(when (libraryView.status) {
+                                        LibraryStatus.NOT_LOADED -> "Выберите папку для индексации"
+                                        LibraryStatus.READY -> "Индекс обновлён"
+                                        LibraryStatus.PARTIAL -> "Индекс обновлён частично"
+                                        LibraryStatus.DENIED -> "Доступ к папке отозван"
+                                        LibraryStatus.CANCELED -> "Сканирование отменено"
+                                        LibraryStatus.UNAVAILABLE -> "Хранилище недоступно"
+                                        LibraryStatus.CONFLICT -> "Требуется повторная сверка индекса"
+                                    })
+                                    if (onRefresh != null && libraryView.status != LibraryStatus.DENIED) {
+                                        TextButton(onClick = { onRefresh() }) { Text("Обновить") }
+                                    }
+                                    if (library != null) {
+                                        val select: ((AssetId) -> Unit)? = if (onSelectMedia == null || revision == null) null
+                                            else { id -> onSelectMedia(id, revision, state.filter) }
+                                        MediaGrid(library.gallery(state.filter), state.layout, Modifier.weight(1f), select)
+                                    }
                                 }
                                 Root.ALBUMS -> {
                                     Text("Альбомы", style = MaterialTheme.typography.headlineSmall)
@@ -199,6 +219,7 @@ fun GalleryShell(
                                 }
                                 Root.FILES -> {
                                     Text("Файлы", style = MaterialTheme.typography.headlineSmall)
+                                    if (onChooseFolder != null) TextButton(onClick = { onChooseFolder() }) { Text("Выбрать локальную папку") }
                                     listOf("Устройство", "Google Drive", "Mail WebDAV").forEach { name ->
                                         OutlinedCard(Modifier.fillMaxWidth()) {
                                             Column(Modifier.padding(16.dp)) { Text(name); Text("Доступ не подключён") }
@@ -217,6 +238,10 @@ fun GalleryShell(
                         when (state.overlay) {
                             ShellOverlay.ADD -> {
                                 Text("Добавить", style = MaterialTheme.typography.titleLarge)
+                                if (onChooseFolder != null) TextButton(onClick = {
+                                    dispatch(ShellAction.Back)
+                                    onChooseFolder()
+                                }) { Text("Выбрать локальную папку") }
                                 listOf("Импорт", "Создать альбом", "Создать папку", "Подключить хранилище", "Копировать")
                                     .forEach { Text("$it — ещё не реализовано") }
                             }
