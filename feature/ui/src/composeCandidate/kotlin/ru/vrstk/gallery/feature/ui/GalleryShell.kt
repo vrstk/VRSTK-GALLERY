@@ -1,6 +1,8 @@
 package ru.vrstk.gallery.feature.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -10,18 +12,32 @@ import androidx.compose.ui.unit.dp
 import ru.vrstk.gallery.core.designsystem.VrstkTheme
 import ru.vrstk.gallery.core.domain.ShellAction
 import ru.vrstk.gallery.core.domain.ShellReducer
+import ru.vrstk.gallery.core.domain.PublicLibrary
+import ru.vrstk.gallery.core.domain.ShellPreferences
+import ru.vrstk.gallery.core.domain.ShellPreferencesCodec
 import ru.vrstk.gallery.core.model.*
 
 /**
  * Public shell, not wired to an Activity until native dependencies are admitted.
  * No storage, provider, VAULT or destructive commands are exposed.
- * State is in memory only; process recreation and persistence are later tasks.
+ * The composition root supplies a fresh public projection and loaded preferences.
+ * Disk I/O and authorization revalidation belong to that root, not this UI.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GalleryShell() {
-    var state by remember { mutableStateOf(ShellState()) }
-    fun dispatch(action: ShellAction) { state = ShellReducer.reduce(state, action) }
+fun GalleryShell(
+    library: PublicLibrary? = null,
+    initialPreferences: ShellPreferences = ShellPreferences(),
+    onPreferencesChanged: (ShellPreferences) -> Unit = {}
+) {
+    var state by remember { mutableStateOf(ShellPreferencesCodec.restore(initialPreferences)) }
+    fun dispatch(action: ShellAction) {
+        val next = ShellReducer.reduce(state, action)
+        val previousPreferences = ShellPreferencesCodec.fromShell(state)
+        val nextPreferences = ShellPreferencesCodec.fromShell(next)
+        state = next
+        if (nextPreferences != previousPreferences) onPreferencesChanged(nextPreferences)
+    }
     VrstkTheme(state.theme) {
         if (state.onboarding) {
             Scaffold(bottomBar = {
@@ -90,7 +106,10 @@ fun GalleryShell() {
                 }
             ) { padding ->
                 key(state.root, state.shared) {
-                    Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())
+                    val lazyContent = library != null && state.shared == null &&
+                        (state.root == Root.GALLERY || state.root == Root.SEARCH || state.root == Root.ALBUMS)
+                    val body = Modifier.padding(padding).fillMaxSize()
+                    Column((if (lazyContent) body else body.verticalScroll(rememberScrollState()))
                         .padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         when (state.shared) {
                             SharedScreen.SETTINGS -> {
@@ -132,15 +151,29 @@ fun GalleryShell() {
                                     OutlinedButton(onClick = { dispatch(ShellAction.OpenOverlay(ShellOverlay.SORT)) }) {
                                         Text(if (state.layout == GalleryLayout.GRID) "Сетка · Вид" else "Список · Вид")
                                     }
-                                    Text("Индекс медиа не подключён")
-                                    Text("Файлы не сканируются. Импорт будет доступен после реализации хранилищ.")
+                                    if (library == null) {
+                                        Text("Индекс медиа не подключён")
+                                        Text("Файлы не сканируются. Импорт будет доступен после реализации хранилищ.")
+                                    } else MediaGrid(library.gallery(state.filter), state.layout, Modifier.weight(1f))
                                 }
                                 Root.ALBUMS -> {
                                     Text("Альбомы", style = MaterialTheme.typography.headlineSmall)
-                                    listOf("Мои альбомы", "Коллекции", "Избранное", "Умные альбомы",
-                                        "Теги", "Дубликаты", "История").forEach { label ->
-                                        OutlinedCard(Modifier.fillMaxWidth()) {
-                                            Column(Modifier.padding(16.dp)) { Text(label); Text("Не подключено") }
+                                    if (library == null) {
+                                        listOf("Мои альбомы", "Коллекции", "Избранное", "Умные альбомы",
+                                            "Теги", "Дубликаты", "История").forEach { label ->
+                                            OutlinedCard(Modifier.fillMaxWidth()) {
+                                                Column(Modifier.padding(16.dp)) { Text(label); Text("Не подключено") }
+                                            }
+                                        }
+                                    } else {
+                                        val albums = library.albums()
+                                        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (albums.isEmpty()) item { Text("Нет доступных альбомов") }
+                                            items(albums, key = { it.id.value }) { album ->
+                                                OutlinedCard(Modifier.fillMaxWidth()) {
+                                                    Column(Modifier.padding(16.dp)) { Text(album.title); Text("Доступных объектов: ${album.members.size}") }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -150,7 +183,19 @@ fun GalleryShell() {
                                         onValueChange = { dispatch(ShellAction.SetSearch(it)) },
                                         label = { Text("Поиск по медиатеке") }, singleLine = true,
                                         modifier = Modifier.fillMaxWidth())
-                                    Text("Поисковый индекс ещё не подключён.")
+                                    if (library == null) Text("Поисковый индекс ещё не подключён.")
+                                    else if (state.searchQuery.isBlank()) Text("Введите название или тег")
+                                    else {
+                                        val albums = library.searchAlbums(state.searchQuery)
+                                        val media = library.search(state.searchQuery)
+                                        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (albums.isEmpty() && media.isEmpty()) item { Text("Ничего не найдено") }
+                                            if (albums.isNotEmpty()) item { Text("Альбомы") }
+                                            items(albums, key = { "album:" + it.id.value }) { Text(it.title) }
+                                            if (media.isNotEmpty()) item { Text("Медиа") }
+                                            items(media, key = { "media:" + it.id.value }) { Text(it.title) }
+                                        }
+                                    }
                                 }
                                 Root.FILES -> {
                                     Text("Файлы", style = MaterialTheme.typography.headlineSmall)
