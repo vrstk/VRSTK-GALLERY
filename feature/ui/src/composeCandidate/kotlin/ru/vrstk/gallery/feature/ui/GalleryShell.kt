@@ -47,8 +47,8 @@ fun GalleryShell(
             onShellAction(action)
             return
         }
-        val next = ShellReducer.reduce(state, action)
-        val previousPreferences = ShellPreferencesCodec.fromShell(state)
+        val next = ShellReducer.reduce(localState, action)
+        val previousPreferences = ShellPreferencesCodec.fromShell(localState)
         val nextPreferences = ShellPreferencesCodec.fromShell(next)
         localState = next
         if (nextPreferences != previousPreferences) onPreferencesChanged(nextPreferences)
