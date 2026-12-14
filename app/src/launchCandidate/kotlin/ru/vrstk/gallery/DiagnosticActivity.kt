@@ -4,7 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -15,6 +15,7 @@ import kotlinx.coroutines.*
 import ru.vrstk.gallery.core.database.IndexRootEntity
 import ru.vrstk.gallery.core.database.PublicIndexDatabase
 import ru.vrstk.gallery.core.database.RoomPublicIndexStore
+import ru.vrstk.gallery.core.designsystem.VrstkTheme
 import ru.vrstk.gallery.core.domain.*
 import ru.vrstk.gallery.core.model.*
 import ru.vrstk.gallery.feature.ui.GalleryShell
@@ -30,22 +31,27 @@ class DiagnosticActivity : ComponentActivity() {
     private var run: Job? = null
     private var view by mutableStateOf(emptyView())
     private var running by mutableStateOf(false)
+    // In-memory preview settings only; no durable preference or media storage.
+    private var preferences by mutableStateOf(ShellPreferences(onboardingSkipped = true))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
-                Column(Modifier.fillMaxSize().systemBarsPadding()) {
-                    Text("VRSTK GALLERY — диагностика", Modifier.padding(12.dp))
-                    Text("Только искусственные записи. Файлы не открываются.",
-                        Modifier.padding(horizontal = 12.dp))
-                    if (running) Text("Проверка индекса…", Modifier.padding(12.dp))
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        GalleryShell(
-                            libraryView = view,
-                            initialPreferences = ShellPreferences(onboardingSkipped = true),
-                            onRefresh = { refresh() }
-                        )
+            VrstkTheme(preferences.theme) {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize().systemBarsPadding()) {
+                        Text("VRSTK GALLERY — диагностика", Modifier.padding(12.dp))
+                        Text("Только искусственные записи. Файлы не открываются.",
+                            Modifier.padding(horizontal = 12.dp))
+                        if (running) Text("Проверка индекса…", Modifier.padding(12.dp))
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            GalleryShell(
+                                libraryView = view,
+                                initialPreferences = preferences,
+                                onPreferencesChanged = { preferences = it },
+                                onRefresh = { refresh() }
+                            )
+                        }
                     }
                 }
             }
@@ -75,6 +81,12 @@ class DiagnosticActivity : ComponentActivity() {
             val result = try {
                 withContext(Dispatchers.IO) { runFixture() }
             } catch (e: CancellationException) {
+                // A canceled live request must not leave the preview permanently busy.
+                // A stopped host or a newer ticket is never changed by an old request.
+                if (gate.cancel(ticket)) {
+                    view = LibraryView(LibraryStatus.CANCELED, null, null)
+                    running = false
+                }
                 throw e
             } catch (_: Exception) {
                 LibraryView(LibraryStatus.UNAVAILABLE, null, null)
