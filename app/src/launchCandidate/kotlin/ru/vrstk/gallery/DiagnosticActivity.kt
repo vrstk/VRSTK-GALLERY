@@ -35,13 +35,14 @@ class DiagnosticActivity : ComponentActivity() {
     private var running by mutableStateOf(false)
     private var selection: PreviewSelection? = null
     private var viewer by mutableStateOf(ViewerState())
-    // In-memory preview settings only; no durable preference or media storage.
-    private var preferences by mutableStateOf(ShellPreferences(onboardingSkipped = true))
+    // Host-owned in-memory UI state survives removal of GalleryShell during viewing.
+    // No persistent search, preference or media storage is introduced.
+    private var shellState by mutableStateOf(ShellState(onboarding = false))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            VrstkTheme(preferences.theme) {
+            VrstkTheme(shellState.theme) {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize().systemBarsPadding()) {
                         Text("VRSTK GALLERY — диагностика", Modifier.padding(12.dp))
@@ -87,12 +88,18 @@ class DiagnosticActivity : ComponentActivity() {
                             } else {
                                 GalleryShell(
                                     libraryView = renderedView,
-                                    initialPreferences = preferences,
-                                    onPreferencesChanged = { preferences = it },
+                                    controlledState = shellState,
+                                    onShellAction = { action ->
+                                        if (view === renderedView && viewer.window == null) {
+                                            shellState = ShellReducer.reduce(shellState, action)
+                                        }
+                                    },
                                     onRefresh = { refresh() },
                                     onSelectMedia = { id, expectedRevision, filter ->
                                         if (view === renderedView && revision == expectedRevision &&
-                                            viewer.window == null && (renderedView.status == LibraryStatus.READY ||
+                                            viewer.window == null && shellState.root == Root.GALLERY &&
+                                            shellState.filter == filter && shellState.shared == null &&
+                                            shellState.overlay == null && (renderedView.status == LibraryStatus.READY ||
                                             renderedView.status == LibraryStatus.PARTIAL)) {
                                             val ids = renderedView.library?.gallery(filter)?.map { it.id }.orEmpty()
                                             val candidate = PreviewSelection(renderedView, expectedRevision, ids)
@@ -123,6 +130,7 @@ class DiagnosticActivity : ComponentActivity() {
         run?.cancel()
         run = null
         closeViewer()
+        shellState = shellState.copy(searchQuery = "", overlay = null)
         view = emptyView()
         running = false
         super.onStop()
