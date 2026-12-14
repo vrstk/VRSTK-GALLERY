@@ -3,6 +3,7 @@ package ru.vrstk.gallery
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -19,6 +20,7 @@ import ru.vrstk.gallery.core.designsystem.VrstkTheme
 import ru.vrstk.gallery.core.domain.*
 import ru.vrstk.gallery.core.model.*
 import ru.vrstk.gallery.feature.ui.GalleryShell
+import ru.vrstk.gallery.feature.ui.PhotoViewer
 import java.util.UUID
 
 /**
@@ -31,6 +33,8 @@ class DiagnosticActivity : ComponentActivity() {
     private var run: Job? = null
     private var view by mutableStateOf(emptyView())
     private var running by mutableStateOf(false)
+    private var selection: PreviewSelection? = null
+    private var viewer by mutableStateOf(ViewerState())
     // In-memory preview settings only; no durable preference or media storage.
     private var preferences by mutableStateOf(ShellPreferences(onboardingSkipped = true))
 
@@ -45,12 +49,62 @@ class DiagnosticActivity : ComponentActivity() {
                             Modifier.padding(horizontal = 12.dp))
                         if (running) Text("Проверка индекса…", Modifier.padding(12.dp))
                         Box(Modifier.weight(1f).fillMaxWidth()) {
-                            GalleryShell(
-                                libraryView = view,
-                                initialPreferences = preferences,
-                                onPreferencesChanged = { preferences = it },
-                                onRefresh = { refresh() }
-                            )
+                            val renderedView = view
+                            val renderedViewer = viewer
+                            val active = selection
+                            val revision = renderedView.revision
+                            if (active != null && renderedViewer.window != null && revision != null) {
+                                fun current() = selection === active && view === renderedView
+                                fun move(id: AssetId) {
+                                    if (!current() || viewer != renderedViewer) return
+                                    viewer = active.move(viewer, view, view.revision, id)
+                                    if (viewer.window == null) closeViewer()
+                                }
+                                BackHandler { if (current()) closeViewer() }
+                                LaunchedEffect(active, renderedViewer.window, renderedViewer.slideshow) {
+                                    if (renderedViewer.slideshow) {
+                                        delay(3000)
+                                        if (current() && viewer.window == renderedViewer.window && viewer.slideshow) {
+                                            ViewerReducer.tick(viewer, revision)?.let { id ->
+                                                viewer = active.move(viewer, view, view.revision, id)
+                                                if (viewer.window == null) closeViewer()
+                                            }
+                                        }
+                                    }
+                                }
+                                PhotoViewer(
+                                    state = renderedViewer,
+                                    generation = revision,
+                                    onOpen = { move(it) },
+                                    onZoom = { delta -> if (current()) viewer = ViewerReducer.zoom(viewer, delta, revision) },
+                                    onSlideshow = { enabled -> if (current()) viewer = ViewerReducer.slideshow(viewer, enabled, revision) },
+                                    onBack = { if (current()) closeViewer() },
+                                    imageContent = { id, zoom ->
+                                        val item = renderedView.library?.gallery()?.firstOrNull { it.id == id }
+                                        Text("Тестовая запись: ${item?.title ?: "недоступна"} · ${zoom}×. Без декодирования файла.")
+                                    }
+                                )
+                            } else {
+                                GalleryShell(
+                                    libraryView = renderedView,
+                                    initialPreferences = preferences,
+                                    onPreferencesChanged = { preferences = it },
+                                    onRefresh = { refresh() },
+                                    onSelectMedia = { id, expectedRevision, filter ->
+                                        if (view === renderedView && revision == expectedRevision &&
+                                            viewer.window == null && (renderedView.status == LibraryStatus.READY ||
+                                            renderedView.status == LibraryStatus.PARTIAL)) {
+                                            val ids = renderedView.library?.gallery(filter)?.map { it.id }.orEmpty()
+                                            val candidate = PreviewSelection(renderedView, expectedRevision, ids)
+                                            val opened = candidate.open(view, view.revision, id)
+                                            if (opened.window != null) {
+                                                selection = candidate
+                                                viewer = opened
+                                            }
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -68,6 +122,7 @@ class DiagnosticActivity : ComponentActivity() {
         gate.stop()
         run?.cancel()
         run = null
+        closeViewer()
         view = emptyView()
         running = false
         super.onStop()
@@ -75,6 +130,7 @@ class DiagnosticActivity : ComponentActivity() {
 
     private fun refresh() {
         val ticket = gate.begin() ?: return
+        closeViewer()
         view = emptyView()
         running = true
         run = lifecycleScope.launch {
@@ -129,6 +185,11 @@ class DiagnosticActivity : ComponentActivity() {
                 session.refresh(0L) { !context.isActive }
             } finally { session.close() }
         } finally { database.close() }
+    }
+
+    private fun closeViewer() {
+        selection = null
+        viewer = ViewerState()
     }
 
     private fun emptyView() = LibraryView(LibraryStatus.NOT_LOADED, null, null)
