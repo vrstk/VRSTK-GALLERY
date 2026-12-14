@@ -1,0 +1,684 @@
+{
+  "schema": 1,
+  "date": "2026-12-14",
+  "prior_origin_run": 47793655827,
+  "strict_replay_run": 49248666624,
+  "strict_replay_commit": "2433421a31bbfa27223ec7c011d5442e667e3439",
+  "repository_origin_matches": {
+    "baseline": 375,
+    "probe": 841,
+    "new_binary_checks": 61
+  },
+  "method": "Downloaded bytes over HTTPS from Google Maven or Maven Central without redirects. AAR URLs determined from pinned Gradle module metadata with matching published digest and size. Every binary hash equals committed verification metadata. Every AAR hash also equals the separately verified strict replay archive.",
+  "compiled": false,
+  "publisher_signature_verified": false,
+  "rows": [
+    {
+      "coordinate": "androidx.compose.animation:animation-android:1.13.0",
+      "file": "animation.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/animation/animation-android/1.13.0/animation-android-1.13.0.aar",
+      "sha256": "2ee220773b320285f19ae6234c01912e46aaf10eda55a7099875e4f9f22ce873",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "animation-android-1.13.0.module",
+        "expected_sha256": "37043920b39dc94d435729b259d42f405ff3bede5d410c6b4ab898afcb818675"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.animation:animation-core-android:1.13.0",
+      "file": "animation-core.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/animation/animation-core-android/1.13.0/animation-core-android-1.13.0.aar",
+      "sha256": "2b8fc2beedd30bff72faeb44515110ad5c0b651304dcf5b25fc61f251d589b79",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "animation-core-android-1.13.0.module",
+        "expected_sha256": "f78cb7a2eea4087b23defc026f5c6bfbc26046fdc03861e12e8961aead6f399e"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.foundation:foundation-android:1.13.0",
+      "file": "foundation.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/foundation/foundation-android/1.13.0/foundation-android-1.13.0.aar",
+      "sha256": "9c97dbb937321607311a081ac095551f160293b78624df51129e17b25b627f2c",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "foundation-android-1.13.0.module",
+        "expected_sha256": "1d5df192526272fd669f91bc4a1bfcbe7dfcd16dd65920942bde140b58722180"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.foundation:foundation-layout-android:1.13.0",
+      "file": "foundation-layout.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/foundation/foundation-layout-android/1.13.0/foundation-layout-android-1.13.0.aar",
+      "sha256": "32d2dd25683e8b18fd88370241072acab1cf275646e37cfb6b7677f52e107975",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "foundation-layout-android-1.13.0.module",
+        "expected_sha256": "93c3fb6bdc77924b2eb8ed8bcc2322510cdb79f4794b79fde6cac294c7bd48ed"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.material:material-ripple-android:1.13.0",
+      "file": "material-ripple.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/material/material-ripple-android/1.13.0/material-ripple-android-1.13.0.aar",
+      "sha256": "c031c2416a283f8a7f58a969149c4247250237a194218fee4a9ff56cbd250cc2",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "material-ripple-android-1.13.0.module",
+        "expected_sha256": "6870c4df9e4d42bb2154da4883a76e60b8a6e321988a33e1d8af070e467cf237"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.material3:material3-android:1.5.0",
+      "file": "material3.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-android/1.5.0/material3-android-1.5.0.aar",
+      "sha256": "dd17540643810cd13007f64c85091fd98c6f7e7619437d2fd18e0c2e41155ee1",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "material3-android-1.5.0.module",
+        "expected_sha256": "f40944c94b1ab0d8858e4c685ea16285c733cccffa5d0347b36b02179fd89588"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.material3:material3-ripple-android:1.5.0",
+      "file": "material3-ripple.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-ripple-android/1.5.0/material3-ripple-android-1.5.0.aar",
+      "sha256": "8d947b02b21f6af335dbb92332a09d3029955cc5f62d8e3116b4474b04f30848",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "material3-ripple-android-1.5.0.module",
+        "expected_sha256": "ead31ba1d892ecacd5f3cf7a2d5f409317125da1b75cc1746137c8c9fc2b1f88"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.runtime:runtime-android:1.13.0",
+      "file": "runtime.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/runtime/runtime-android/1.13.0/runtime-android-1.13.0.aar",
+      "sha256": "39caa686185abd9b3366c04eb4691eb38828af9469d5df1cd6455b89d3b43bd3",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "runtime-android-1.13.0.module",
+        "expected_sha256": "0957e5dfa605d1e51e49becc8d14e06ca8610f66fb59d66686fd05b81c1f0ebc"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.runtime:runtime-annotation-android:1.13.0",
+      "file": "runtime-annotation.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/runtime/runtime-annotation-android/1.13.0/runtime-annotation-android-1.13.0.aar",
+      "sha256": "e2a54a464a34924dd824d54c4208cc69b3765adc981ad773bdc11297b1ce0781",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "runtime-annotation-android-1.13.0.module",
+        "expected_sha256": "1595af90bd86d5f4bde2cab57a2f8bb00b647c57fc2967dcd04644835e7460c6"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.runtime:runtime-retain-android:1.13.0",
+      "file": "runtime-retain.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/runtime/runtime-retain-android/1.13.0/runtime-retain-android-1.13.0.aar",
+      "sha256": "cdd5001eaf098540aa7bf8d8b0b52c6d0f34deb116cdbd1eb6ef5bb02fa95c0b",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "runtime-retain-android-1.13.0.module",
+        "expected_sha256": "3cd9d53f11f113501c0b917e9d729f61616bfd1d9c7d2db53781835ad4845965"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.runtime:runtime-saveable-android:1.13.0",
+      "file": "runtime-saveable.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/runtime/runtime-saveable-android/1.13.0/runtime-saveable-android-1.13.0.aar",
+      "sha256": "b4adce846e4c5c5f557cb727897a329a46b8293d772b9f2f1be6e860b016ae49",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "runtime-saveable-android-1.13.0.module",
+        "expected_sha256": "102934d3676da6467f101017f333cca98c3941a944133813a329ad605611a20a"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.ui:ui-android:1.13.0",
+      "file": "ui.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-android/1.13.0/ui-android-1.13.0.aar",
+      "sha256": "b5d23c05886f9c441e3cb004f8ac4614f96e9c1901795742bd9ddb5b8bad1b61",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "ui-android-1.13.0.module",
+        "expected_sha256": "5d20fe85fad09461bd896de901152894ccc8e23360792583990770e78bb9512c"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.ui:ui-geometry-android:1.13.0",
+      "file": "ui-geometry.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-geometry-android/1.13.0/ui-geometry-android-1.13.0.aar",
+      "sha256": "d86f77f8f78b27c50755753d3e68bf4215c7071f9ee9ce6d3335f30b91eb0b18",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "ui-geometry-android-1.13.0.module",
+        "expected_sha256": "15db4fe2114e988a9ee65242f4065ccd3ce53840f40842c79483c984395b0e77"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.ui:ui-graphics-android:1.13.0",
+      "file": "ui-graphics.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-graphics-android/1.13.0/ui-graphics-android-1.13.0.aar",
+      "sha256": "4b0db977082ad677338f471a2b97776162e7fcbf578c74a55af712c843cc5917",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "ui-graphics-android-1.13.0.module",
+        "expected_sha256": "a8e12c0c39ed01743bfadcbbcf8e4a7bbb295216031490ba1ce7ad3268ecd709"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.ui:ui-text-android:1.13.0",
+      "file": "ui-text.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-text-android/1.13.0/ui-text-android-1.13.0.aar",
+      "sha256": "da7a21ac01fde97c5377926719e8731ee4035e30a9bde77fae8ec56d1a09d115",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "ui-text-android-1.13.0.module",
+        "expected_sha256": "be098523359ddb82bd56319f69030460532b4af98c9734bb629724e3e015740f"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.ui:ui-unit-android:1.13.0",
+      "file": "ui-unit.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-unit-android/1.13.0/ui-unit-android-1.13.0.aar",
+      "sha256": "51dbb2719c5ffca99fb96afc7531b22225a69d2c455677558a4c6a89f40fe70e",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "ui-unit-android-1.13.0.module",
+        "expected_sha256": "54b6f55f088bdfea00fe53548058d55e7cb1b6991a5928e4f83d8fdecc5329ca"
+      }
+    },
+    {
+      "coordinate": "androidx.compose.ui:ui-util-android:1.13.0",
+      "file": "ui-util.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-util-android/1.13.0/ui-util-android-1.13.0.aar",
+      "sha256": "ef6862049e8eafc4e478e295aee38e015e11f6e35e3026c5ff45cdd626879f34",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "ui-util-android-1.13.0.module",
+        "expected_sha256": "53dfd8977cf9f6ad78394fe7eb25f750e136ccc9cfa6345bde84ac9f7307e522"
+      }
+    },
+    {
+      "coordinate": "androidx.datastore:datastore-android:1.3.0",
+      "file": "datastore.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/datastore/datastore-android/1.3.0/datastore-android-1.3.0.aar",
+      "sha256": "c187fea8ed248eb25f43c71af323e6108db1d3c35945120983954f77e7769eb9",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "datastore-android-1.3.0.module",
+        "expected_sha256": "ef65cd1baf3e5402bc32b6ba081ca0febceea44d40b62a2c2376d3efcb0c0a90"
+      }
+    },
+    {
+      "coordinate": "androidx.datastore:datastore-core-android:1.3.0",
+      "file": "datastore-core.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/datastore/datastore-core-android/1.3.0/datastore-core-android-1.3.0.aar",
+      "sha256": "b518fe03fbc8cdd1bfaddc1c0ab8a28ba7570c42462ac0a8c6caed7a389cc875",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "datastore-core-android-1.3.0.module",
+        "expected_sha256": "99a4556d8b11edae8acc3e120d8ac58ab81378a4de9b4f7ce3e2c70d9f8dda86"
+      }
+    },
+    {
+      "coordinate": "androidx.datastore:datastore-preferences-android:1.3.0",
+      "file": "datastore-preferences.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/datastore/datastore-preferences-android/1.3.0/datastore-preferences-android-1.3.0.aar",
+      "sha256": "1a6b2952271e6f87262338eb530561d5f4b47ef4bd9aadd2793b3beae10c69b5",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "datastore-preferences-android-1.3.0.module",
+        "expected_sha256": "3955ece0f48604fe5a4a9b818d00356d6005f244933fc14dfbe05f6c00ee4b35"
+      }
+    },
+    {
+      "coordinate": "androidx.datastore:datastore-preferences-core-android:1.3.0",
+      "file": "datastore-preferences-core.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/datastore/datastore-preferences-core-android/1.3.0/datastore-preferences-core-android-1.3.0.aar",
+      "sha256": "45f9b2b89e8122c347e53ed1cfd6f30850777521f078d707d5b06ffa5337876a",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "datastore-preferences-core-android-1.3.0.module",
+        "expected_sha256": "364c6cd207918067a8c90278b3621850b90692d648cfcca05a3d1756460cdfc5"
+      }
+    },
+    {
+      "coordinate": "androidx.graphics:graphics-shapes-android:1.0.1",
+      "file": "graphics-shapes-release.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/graphics/graphics-shapes-android/1.0.1/graphics-shapes-android-1.0.1.aar",
+      "sha256": "7171269a4122feabb071768df46d10b362e47ac75fd0aa8dbcafa1f44f61b40c",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "graphics-shapes-android-1.0.1.module",
+        "expected_sha256": "9a5508caf02d78fcf2729394e97e7b27a43786273e17ccb65bf8e1b00a598324"
+      }
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-runtime-android:2.11.1",
+      "file": "lifecycle-runtime.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-runtime-android/2.11.1/lifecycle-runtime-android-2.11.1.aar",
+      "sha256": "f2d47c2a332fe66a0119958c5d7e4ad8e8f9c1da0672adf00bbd728791c91481",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "lifecycle-runtime-android-2.11.1.module",
+        "expected_sha256": "a980884e9b613b544041d3cfd67d163b1c900e0336667ab08bf592ad477e71b7"
+      }
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-runtime-compose-android:2.11.1",
+      "file": "lifecycle-runtime-compose.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-runtime-compose-android/2.11.1/lifecycle-runtime-compose-android-2.11.1.aar",
+      "sha256": "74ba4d662557b0d88d32301f63b1e995c9d1b7d9e48dd72d1476c1d252b2d944",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "lifecycle-runtime-compose-android-2.11.1.module",
+        "expected_sha256": "b59e69152384708811179b74dc023fdb989fd75cd39adbf1456ff2f421b4385a"
+      }
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-runtime-ktx-android:2.11.1",
+      "file": "lifecycle-runtime-ktx.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-runtime-ktx-android/2.11.1/lifecycle-runtime-ktx-android-2.11.1.aar",
+      "sha256": "e455fb2d40292c6050d33fbfc5d7575487f957e17ddbbe38aa12f58088ce315a",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "lifecycle-runtime-ktx-android-2.11.1.module",
+        "expected_sha256": "9b9c8862b481dc5acece0e0f5beb61ec21409e408510710d6c72a3d8946c4a7b"
+      }
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-viewmodel-android:2.11.1",
+      "file": "lifecycle-viewmodel.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-viewmodel-android/2.11.1/lifecycle-viewmodel-android-2.11.1.aar",
+      "sha256": "5305020bb0eb1944014407ec16b1c056eba196baa5a4693c05b2267d32e96331",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "lifecycle-viewmodel-android-2.11.1.module",
+        "expected_sha256": "e100c28fb811d7290e775b14ea71393cfd3875ba11a8d1e269229fcab82817c2"
+      }
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-viewmodel-compose-android:2.11.1",
+      "file": "lifecycle-viewmodel-compose.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-viewmodel-compose-android/2.11.1/lifecycle-viewmodel-compose-android-2.11.1.aar",
+      "sha256": "ccbd1f3ed5683847240aec4e3005f3e39178aa0884491b68a905b86b80a71075",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "lifecycle-viewmodel-compose-android-2.11.1.module",
+        "expected_sha256": "fd7660558618672171f98c3ffdef50836c85f1967655049d53e43a259fb5f28d"
+      }
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.11.1",
+      "file": "lifecycle-viewmodel-savedstate.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-viewmodel-savedstate-android/2.11.1/lifecycle-viewmodel-savedstate-android-2.11.1.aar",
+      "sha256": "0956b541392dbb4f05387b045829079433276c6fc221fc494e9cf4378cc95448",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "lifecycle-viewmodel-savedstate-android-2.11.1.module",
+        "expected_sha256": "7d7f8b1123131a71176f60bc2ed2cb7db803144183a2ffbac5ddf13d09f9dfe8"
+      }
+    },
+    {
+      "coordinate": "androidx.navigation:navigation-common-android:2.10.2",
+      "file": "navigation-common.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/navigation/navigation-common-android/2.10.2/navigation-common-android-2.10.2.aar",
+      "sha256": "b231c0345d98d62de551ea5ffd94a955910ac2bb3cc61ae94fca4219e7c323f2",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "navigation-common-android-2.10.2.module",
+        "expected_sha256": "916caa20508534a8ea34325bd05464fcf839505a2599b2b720ac7199a2f5237e"
+      }
+    },
+    {
+      "coordinate": "androidx.navigation:navigation-compose-android:2.10.2",
+      "file": "navigation-compose.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/navigation/navigation-compose-android/2.10.2/navigation-compose-android-2.10.2.aar",
+      "sha256": "659fd5bb30acf15f52c5a21475cf85618af603aca78660110e514b2df7df3110",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "navigation-compose-android-2.10.2.module",
+        "expected_sha256": "a7e47b62e0bec0b55d8fa901ed1186b37c919ac65c389439e9b1f830a5608774"
+      }
+    },
+    {
+      "coordinate": "androidx.navigation:navigation-runtime-android:2.10.2",
+      "file": "navigation-runtime.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/navigation/navigation-runtime-android/2.10.2/navigation-runtime-android-2.10.2.aar",
+      "sha256": "91a240425d3ea6702e5d8eabef52d23155e5856f6528ea33f06a5f60e3ef4b4f",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "navigation-runtime-android-2.10.2.module",
+        "expected_sha256": "f31978c772fab774521d69a849f63c778615dadbea4caa4a1b4f4f870cab1db8"
+      }
+    },
+    {
+      "coordinate": "androidx.navigationevent:navigationevent-android:1.0.0",
+      "file": "navigationevent.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/navigationevent/navigationevent-android/1.0.0/navigationevent-android-1.0.0.aar",
+      "sha256": "cda4bb83d1c892a208732e99c2d59e4f247ab5c23a1d2524fc004db2e4e9a780",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "navigationevent-android-1.0.0.module",
+        "expected_sha256": "6fc6224b01bf8fc576724bfd8eccaad6dc19e49150499100cb0cda24e28c947d"
+      }
+    },
+    {
+      "coordinate": "androidx.navigationevent:navigationevent-android:1.1.2",
+      "file": "navigationevent.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/navigationevent/navigationevent-android/1.1.2/navigationevent-android-1.1.2.aar",
+      "sha256": "40a357103ab703762bf434f424a8486be18652b4aa25110f0d635a4cef5dcd63",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "navigationevent-android-1.1.2.module",
+        "expected_sha256": "44c6081542bea72773dea5733e5cb9c0cdfab616985c4bcebe087959ee4a93ea"
+      }
+    },
+    {
+      "coordinate": "androidx.navigationevent:navigationevent-compose-android:1.0.0",
+      "file": "navigationevent-compose.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/navigationevent/navigationevent-compose-android/1.0.0/navigationevent-compose-android-1.0.0.aar",
+      "sha256": "5cee018dbe130b538d2c43cc6f383a109a98f19ba9c8d7a6dda8ca90a2034671",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "navigationevent-compose-android-1.0.0.module",
+        "expected_sha256": "38e11be3d6d544e1a00b987f74f56db52f77bbd4a1344f022c36c52f014e162f"
+      }
+    },
+    {
+      "coordinate": "androidx.navigationevent:navigationevent-compose-android:1.1.2",
+      "file": "navigationevent-compose.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/navigationevent/navigationevent-compose-android/1.1.2/navigationevent-compose-android-1.1.2.aar",
+      "sha256": "ac9773dc9076d3b035ccf5494316d78a5f9abc18a8fa73fb211f92957286e1aa",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "navigationevent-compose-android-1.1.2.module",
+        "expected_sha256": "24a0d539aaa2be6812cfa07cb309a6310538f51a4a5419448b759ed4993f6d98"
+      }
+    },
+    {
+      "coordinate": "androidx.paging:paging-common-android:3.5.3",
+      "file": "paging-common.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/paging/paging-common-android/3.5.3/paging-common-android-3.5.3.aar",
+      "sha256": "4960ac25dd56dcf303b8fc4448c4c50bad18d46b9c8dd2cb79f6f6e4f7fbc303",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "paging-common-android-3.5.3.module",
+        "expected_sha256": "01cee8f3bd5f56fb18269f24a24795ccb2ef584e1ccc6dd9c223783f1b1af3bf"
+      }
+    },
+    {
+      "coordinate": "androidx.room:room-runtime-android:2.8.4",
+      "file": "room-runtime.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/room/room-runtime-android/2.8.4/room-runtime-android-2.8.4.aar",
+      "sha256": "3293575082024fa0a92b081c4e2d0609f14b5c109635ec227bc509db141a4e20",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "room-runtime-android-2.8.4.module",
+        "expected_sha256": "00751e5635b87524e23f3509cd0297901c4e7f254ac3289c8167096243481e1c"
+      }
+    },
+    {
+      "coordinate": "androidx.savedstate:savedstate-android:1.5.0",
+      "file": "savedstate.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/savedstate/savedstate-android/1.5.0/savedstate-android-1.5.0.aar",
+      "sha256": "c191b2b0d3ed2f765743e634f213c0e8150825547810789fc13487332bfc9cd3",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "savedstate-android-1.5.0.module",
+        "expected_sha256": "e88ce76a17869cff39a4952032a82838fb8976bf3bc91e69393ab8f590cc9a38"
+      }
+    },
+    {
+      "coordinate": "androidx.savedstate:savedstate-compose-android:1.5.0",
+      "file": "savedstate-compose.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/savedstate/savedstate-compose-android/1.5.0/savedstate-compose-android-1.5.0.aar",
+      "sha256": "01682c0de6796d31f9c7863bb18e65443e512e4dc95a13cc8c3d0d4931c2c10b",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "savedstate-compose-android-1.5.0.module",
+        "expected_sha256": "b0f8ba0ba240caff738cba76eaf866b9c834c10915c5d10cf66044a085a8941d"
+      }
+    },
+    {
+      "coordinate": "androidx.sqlite:sqlite-android:2.6.2",
+      "file": "sqlite.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/sqlite/sqlite-android/2.6.2/sqlite-android-2.6.2.aar",
+      "sha256": "514f8de4f7bdba2fa8d748d2b22fdcdfb623bd3770a667bf0adc0ad259f03ed2",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "sqlite-android-2.6.2.module",
+        "expected_sha256": "d1be3d7890b541d28f7677f0a5a6cf74d1cc412efab32cf712f8d16c2ac73f35"
+      }
+    },
+    {
+      "coordinate": "androidx.sqlite:sqlite-framework-android:2.6.2",
+      "file": "sqlite-framework.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/sqlite/sqlite-framework-android/2.6.2/sqlite-framework-android-2.6.2.aar",
+      "sha256": "b19125c7fff34222e0f380361fc179ab214e4d82e1a50b0c068ca26c851a6231",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "sqlite-framework-android-2.6.2.module",
+        "expected_sha256": "589f0d6b6fc030696f12f89f539efe614978d8a8fdfe0c9d20844dd5243773c1"
+      }
+    },
+    {
+      "coordinate": "androidx.tracing:tracing-android:2.0.1",
+      "file": "tracing.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/tracing/tracing-android/2.0.1/tracing-android-2.0.1.aar",
+      "sha256": "d094408d356e5d2556db33362eae90c4fe0f22856c72982dd5f744634fdeb18c",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "tracing-android-2.0.1.module",
+        "expected_sha256": "c810ba588a1b1e6134088c72c7d0706331b008e4618c024bad61ca0d23b638d5"
+      }
+    },
+    {
+      "coordinate": "androidx.window:window-core-android:1.5.0",
+      "file": "window-core.aar",
+      "url": "https://dl.google.com/dl/android/maven2/androidx/window/window-core-android/1.5.0/window-core-android-1.5.0.aar",
+      "sha256": "d0d50db0756194a6d49a66ad8dafd17b24b4c5fbd8379375056e2eb9bdfeaf22",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "window-core-android-1.5.0.module",
+        "expected_sha256": "5bd818686803bf3c037f61a0e96af4441e884aa8a4d91062d2ad57876f917b50"
+      }
+    },
+    {
+      "coordinate": "com.squareup.okhttp3:okhttp-android:5.3.0",
+      "file": "okhttp-release.aar",
+      "url": "https://repo.maven.apache.org/maven2/com/squareup/okhttp3/okhttp-android/5.3.0/okhttp-android-5.3.0.aar",
+      "sha256": "77f6237a2919c1c58ff8e05ba0275cb7104f0158701809d27ddc6a875753d7f7",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "okhttp-android-5.3.0.module",
+        "expected_sha256": "16eef81a9f69d500a698f6416cfe797d15df543d895a149e7973709b805c54f8"
+      }
+    },
+    {
+      "coordinate": "io.coil-kt.coil3:coil-android:3.6.2",
+      "file": "coil.aar",
+      "url": "https://repo.maven.apache.org/maven2/io/coil-kt/coil3/coil-android/3.6.2/coil-android-3.6.2.aar",
+      "sha256": "83cc5e84a6096c9d7cd1023e2b431ed68fe246bcca0e2abeeeaf663a0b6a0063",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "coil-android-3.6.2.module",
+        "expected_sha256": "3dd327587b11f9e13a1dfb0e705acd291a00bb4b493c1183d8ce4239ff7406cf"
+      }
+    },
+    {
+      "coordinate": "io.coil-kt.coil3:coil-compose-android:3.6.2",
+      "file": "coil-compose.aar",
+      "url": "https://repo.maven.apache.org/maven2/io/coil-kt/coil3/coil-compose-android/3.6.2/coil-compose-android-3.6.2.aar",
+      "sha256": "a6a4ab00701931c03d7a7d063fc149a0a2a5efee02a144bcc5bd56f2f29484e6",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "coil-compose-android-3.6.2.module",
+        "expected_sha256": "2c2e615e784a98d7f7751c6d19fd323f4028ef0ba6b2752a78998ec7912e4699"
+      }
+    },
+    {
+      "coordinate": "io.coil-kt.coil3:coil-compose-core-android:3.6.2",
+      "file": "coil-compose-core.aar",
+      "url": "https://repo.maven.apache.org/maven2/io/coil-kt/coil3/coil-compose-core-android/3.6.2/coil-compose-core-android-3.6.2.aar",
+      "sha256": "577505052328437068a95bebc5b1841ed2c358c49fcf6143c937e76837a35f5c",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "coil-compose-core-android-3.6.2.module",
+        "expected_sha256": "d96b485ae3a83f079b0c3f4010b2abab05fded4f622e2308c82fe1addd38d684"
+      }
+    },
+    {
+      "coordinate": "io.coil-kt.coil3:coil-core-android:3.6.2",
+      "file": "coil-core.aar",
+      "url": "https://repo.maven.apache.org/maven2/io/coil-kt/coil3/coil-core-android/3.6.2/coil-core-android-3.6.2.aar",
+      "sha256": "24b542e232d3e7df623e5b3a11f04c806d00481177baf9aa6101b481944e003a",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "coil-core-android-3.6.2.module",
+        "expected_sha256": "6ff2892cf7cb8abb8cd50c1419a6b4a7714deedf9da53d66a18e9e1740c49763"
+      }
+    },
+    {
+      "coordinate": "org.jetbrains.compose.animation:animation-android:1.12.0",
+      "file": "animation.aar",
+      "url": "https://repo.maven.apache.org/maven2/org/jetbrains/compose/animation/animation-android/1.12.0/animation-android-1.12.0.aar",
+      "sha256": "d13a4f113b767b62d56a5f5b78ed01e56831c634c41135bd89b4bb991dc750ad",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "animation-android-1.12.0.module",
+        "expected_sha256": "72092af420e05f863de7b81691adabc53cbea94dd503187faac18c07f9e635ba"
+      }
+    },
+    {
+      "coordinate": "org.jetbrains.compose.animation:animation-core-android:1.12.0",
+      "file": "animation-core.aar",
+      "url": "https://repo.maven.apache.org/maven2/org/jetbrains/compose/animation/animation-core-android/1.12.0/animation-core-android-1.12.0.aar",
+      "sha256": "db26201d7cb3d407bb98776e937a0fedbe9f3d56425f3a061d0e76dde10238a6",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "animation-core-android-1.12.0.module",
+        "expected_sha256": "524bc9a2ee745634d6b2328c18fa74d13e6966260deaa42138d069fca534f9ec"
+      }
+    },
+    {
+      "coordinate": "org.jetbrains.compose.foundation:foundation-android:1.12.0",
+      "file": "foundation.aar",
+      "url": "https://repo.maven.apache.org/maven2/org/jetbrains/compose/foundation/foundation-android/1.12.0/foundation-android-1.12.0.aar",
+      "sha256": "17c4466ca753a6ce68dcf4333674e0934d15c8246b223653d18f5dbaef0f6c10",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "foundation-android-1.12.0.module",
+        "expected_sha256": "70f89aa6b452c9b312c259c18a25a6525f3d74251631cbf88c88b412c76516b4"
+      }
+    },
+    {
+      "coordinate": "org.jetbrains.compose.foundation:foundation-layout-android:1.12.0",
+      "file": "foundation-layout.aar",
+      "url": "https://repo.maven.apache.org/maven2/org/jetbrains/compose/foundation/foundation-layout-android/1.12.0/foundation-layout-android-1.12.0.aar",
+      "sha256": "a3bce509f3412b8002c7eb2084f4605e1f8d04a8eff420b7b165d1a396f611df",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "foundation-layout-android-1.12.0.module",
+        "expected_sha256": "3adc6b56e2d2249152dd89221ee7b148218d0b6535a3f1d73158b86f6c859519"
+      }
+    },
+    {
+      "coordinate": "org.jetbrains.compose.runtime:runtime-android:1.12.0",
+      "file": "runtime.aar",
+      "url": "https://repo.maven.apache.org/maven2/org/jetbrains/compose/runtime/runtime-android/1.12.0/runtime-android-1.12.0.aar",
+      "sha256": "5732b59bc214b94c5a0c2c29410eda6ca8a28c52bc57ba20964f0259910bd9fe",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "runtime-android-1.12.0.module",
+        "expected_sha256": "175180ae6fda93fe3867d1346dfb17244c192c86c1f7c4a6e3c35f5cfc0b739c"
+      }
+    },
+    {
+      "coordinate": "org.jetbrains.compose.runtime:runtime-saveable-android:1.12.0",
+      "file": "runtime-saveable.aar",
+      "url": "https://repo.maven.apache.org/maven2/org/jetbrains/compose/runtime/runtime-saveable-android/1.12.0/runtime-saveable-android-1.12.0.aar",
+      "sha256": "ac260d459f82f654b7336bc18c9f835c9f0d2b2adc5096dfc729aad386eac5c5",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "runtime-saveable-android-1.12.0.module",
+        "expected_sha256": "1bdba4fb0afca02427e5ef174a30e86c9713c327d95c5cc90f6d67d470ab04c8"
+      }
+    },
+    {
+      "coordinate": "org.jetbrains.compose.ui:ui-android:1.12.0",
+      "file": "ui.aar",
+      "url": "https://repo.maven.apache.org/maven2/org/jetbrains/compose/ui/ui-android/1.12.0/ui-android-1.12.0.aar",
+      "sha256": "8abae416be8db5bf5861b7705a1e1bb03369a45d253f0e54d4215b9e80ac7ed8",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "ui-android-1.12.0.module",
+        "expected_sha256": "aa4e93b7a67da9e83d7bde1874a5126b1708d8c22d15e9dda318f141b304d8e5"
+      }
+    },
+    {
+      "coordinate": "org.jetbrains.compose.ui:ui-geometry-android:1.12.0",
+      "file": "ui-geometry.aar",
+      "url": "https://repo.maven.apache.org/maven2/org/jetbrains/compose/ui/ui-geometry-android/1.12.0/ui-geometry-android-1.12.0.aar",
+      "sha256": "0efa6af8d9ff9c8d28930deabe9ede9844ce2d8ceab552d9e237ca08412e4120",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "ui-geometry-android-1.12.0.module",
+        "expected_sha256": "9aa75cb5e43c0da1b4b3666f94a10b5a9cefa7641e26a2d5b7ab0493086d407d"
+      }
+    },
+    {
+      "coordinate": "org.jetbrains.compose.ui:ui-graphics-android:1.12.0",
+      "file": "ui-graphics.aar",
+      "url": "https://repo.maven.apache.org/maven2/org/jetbrains/compose/ui/ui-graphics-android/1.12.0/ui-graphics-android-1.12.0.aar",
+      "sha256": "755edf074fc2a455ad7c35308048fb76de1736a620c37d7fe8c3de1486e74abe",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "ui-graphics-android-1.12.0.module",
+        "expected_sha256": "1a39f8d974331d3693c42e540d07d47514a7976319957f63a3baff8f605cb55e"
+      }
+    },
+    {
+      "coordinate": "org.jetbrains.compose.ui:ui-text-android:1.12.0",
+      "file": "ui-text.aar",
+      "url": "https://repo.maven.apache.org/maven2/org/jetbrains/compose/ui/ui-text-android/1.12.0/ui-text-android-1.12.0.aar",
+      "sha256": "06eca5c263fac0f7d403e8c0d3c2eb1d683723cd671901d583f1675bd19937e5",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "ui-text-android-1.12.0.module",
+        "expected_sha256": "3c99ea2c0fb512cde77260864770e5d03009e43c6bb207b736d68429d194bbd4"
+      }
+    },
+    {
+      "coordinate": "org.jetbrains.compose.ui:ui-unit-android:1.12.0",
+      "file": "ui-unit.aar",
+      "url": "https://repo.maven.apache.org/maven2/org/jetbrains/compose/ui/ui-unit-android/1.12.0/ui-unit-android-1.12.0.aar",
+      "sha256": "3478a9d0818fde7de41b84512521d4b8b5536e40abef334c105b07c903f866c3",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "ui-unit-android-1.12.0.module",
+        "expected_sha256": "01d25c109d3c66afdd9c77561b901960d86f212955cf771ea62a1d3833ef0afd"
+      }
+    },
+    {
+      "coordinate": "org.jetbrains.compose.ui:ui-util-android:1.12.0",
+      "file": "ui-util.aar",
+      "url": "https://repo.maven.apache.org/maven2/org/jetbrains/compose/ui/ui-util-android/1.12.0/ui-util-android-1.12.0.aar",
+      "sha256": "76d359b874d8f0cd4f01717cbefe7cb3cc31ea06a50dca6d4d9a5368e3a42c7b",
+      "status": "MATCH",
+      "module_metadata": {
+        "file": "ui-util-android-1.12.0.module",
+        "expected_sha256": "2fcbd1dd726484c17ef9ab974e653ddda4d306e7391595aa926c487e69a37f6f"
+      }
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.0",
+      "file": "kotlin-compiler-embeddable-2.4.0.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-compiler-embeddable/2.4.0/kotlin-compiler-embeddable-2.4.0.jar",
+      "sha256": "c2b25e8c1c93ec416ba4327f5e31eaec0f0c8847241b9353e294b8db9dce564f",
+      "status": "MATCH"
+    }
+  ]
+}
