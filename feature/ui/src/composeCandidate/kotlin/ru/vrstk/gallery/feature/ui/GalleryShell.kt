@@ -32,17 +32,25 @@ fun GalleryShell(
     onPreferencesChanged: (ShellPreferences) -> Unit = {},
     onChooseFolder: (() -> Unit)? = null,
     onRefresh: (() -> Unit)? = null,
-    onSelectMedia: ((AssetId, Long, MediaFilter) -> Unit)? = null
+    onSelectMedia: ((AssetId, Long, MediaFilter) -> Unit)? = null,
+    controlledState: ShellState? = null,
+    onShellAction: ((ShellAction) -> Unit)? = null
 ) {
     // Host revalidates the session and revision before serving any selected media.
     val library = libraryView.library.takeIf { libraryView.status == LibraryStatus.READY || libraryView.status == LibraryStatus.PARTIAL }
     val revision = libraryView.revision
-    var state by remember { mutableStateOf(ShellPreferencesCodec.restore(initialPreferences)) }
+    require((controlledState == null) == (onShellAction == null))
+    var localState by remember { mutableStateOf(ShellPreferencesCodec.restore(initialPreferences)) }
+    val state = controlledState ?: localState
     fun dispatch(action: ShellAction) {
+        if (onShellAction != null) {
+            onShellAction(action)
+            return
+        }
         val next = ShellReducer.reduce(state, action)
         val previousPreferences = ShellPreferencesCodec.fromShell(state)
         val nextPreferences = ShellPreferencesCodec.fromShell(next)
-        state = next
+        localState = next
         if (nextPreferences != previousPreferences) onPreferencesChanged(nextPreferences)
     }
     VrstkTheme(state.theme) {
