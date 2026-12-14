@@ -16,5 +16,7 @@ internal class PreviewRunGate {
         pending = null
         return true
     }
+    // Cancellation must release only the matching run, never a newer request.
+    fun cancel(ticket: Ticket): Boolean = accept(ticket)
     fun stop() { foreground = false; pending = null }
 }
