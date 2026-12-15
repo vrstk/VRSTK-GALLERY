@@ -34,18 +34,24 @@ private val Dark = darkColorScheme(
 )
 private val FiraSans = FontFamily(
     Font(R.font.fira_sans_regular, FontWeight.Normal),
-    Font(R.font.fira_sans_medium, FontWeight.Medium),
     Font(R.font.fira_sans_bold, FontWeight.Bold),
     Font(R.font.fira_sans_extrabold, FontWeight.ExtraBold)
 )
 private val VrstkType = Typography(
+    displayLarge = TextStyle(fontFamily = FiraSans, fontSize = 57.sp, fontWeight = FontWeight.ExtraBold),
+    displayMedium = TextStyle(fontFamily = FiraSans, fontSize = 45.sp),
+    displaySmall = TextStyle(fontFamily = FiraSans, fontSize = 36.sp),
+    headlineMedium = TextStyle(fontFamily = FiraSans, fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold),
+    titleMedium = TextStyle(fontFamily = FiraSans, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold),
+    titleSmall = TextStyle(fontFamily = FiraSans, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold),
+    labelSmall = TextStyle(fontFamily = FiraSans, fontSize = 11.sp, lineHeight = 16.sp),
     headlineLarge = TextStyle(fontFamily = FiraSans, fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold),
     headlineSmall = TextStyle(fontFamily = FiraSans, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold),
-    titleLarge = TextStyle(fontFamily = FiraSans, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium),
+    titleLarge = TextStyle(fontFamily = FiraSans, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold),
     bodyLarge = TextStyle(fontFamily = FiraSans, fontSize = 16.sp, lineHeight = 24.sp),
     bodyMedium = TextStyle(fontFamily = FiraSans, fontSize = 14.sp, lineHeight = 20.sp),
-    labelLarge = TextStyle(fontFamily = FiraSans, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
-    labelMedium = TextStyle(fontFamily = FiraSans, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+    labelLarge = TextStyle(fontFamily = FiraSans, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),
+    labelMedium = TextStyle(fontFamily = FiraSans, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal),
     bodySmall = TextStyle(fontFamily = FiraSans, fontSize = 12.sp, lineHeight = 16.sp)
 )
 

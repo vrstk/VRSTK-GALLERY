@@ -3,7 +3,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <application android:allowBackup="false" android:label="VRSTK GALLERY Preview" tools:replace="android:label">
-        <activity android:name="ru.vrstk.gallery.PreviewActivity" android:exported="true">
+        <activity android:name="ru.vrstk.gallery.PreviewActivity" android:exported="true" android:theme="@android:style/Theme.Material.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

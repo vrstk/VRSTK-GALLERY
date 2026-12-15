@@ -16,7 +16,8 @@ import ru.vrstk.gallery.core.model.AssetId
 internal class PreviewFolder(
     val view: LibraryView = LibraryView(LibraryStatus.NOT_LOADED, null, null),
     val uri: Uri? = null,
-    val photos: Map<AssetId, IndexRow> = emptyMap()
+    val photos: Map<AssetId, IndexRow> = emptyMap(),
+    val name: String? = null
 ) {
     fun hasGrant(resolver: ContentResolver): Boolean =
         uri != null && resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }

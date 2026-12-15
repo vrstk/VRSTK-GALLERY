@@ -8,17 +8,22 @@ import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.room.Room
 import kotlinx.coroutines.*
@@ -43,6 +48,7 @@ class PreviewActivity : ComponentActivity() {
     private var root: Uri? = null
     private var snapshot by mutableStateOf(PreviewFolder())
     private var status by mutableStateOf<String?>(null)
+    private var loading by mutableStateOf(false)
     private var selection: PreviewSelection? = null
     private var viewer by mutableStateOf(ViewerState())
     private var shellState by mutableStateOf(ShellState(onboarding = false))
@@ -74,11 +80,19 @@ class PreviewActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         root = preferences.getString("local-folder", null)?.let(Uri::parse)?.takeIf(::isLocalFolder)
         val theme = ThemeMode.values().firstOrNull { it.name == preferences.getString("theme", null) }
         shellState = shellState.copy(theme = theme ?: ThemeMode.SYSTEM)
         setContent {
+            val shellSaveableState = rememberSaveableStateHolder()
             VrstkTheme(shellState.theme) {
+                val lightBars = viewer.window == null && MaterialTheme.colorScheme.background.luminance() > 0.5f
+                SideEffect {
+                    val bars = WindowCompat.getInsetsController(window, window.decorView)
+                    bars.isAppearanceLightStatusBars = lightBars
+                    bars.isAppearanceLightNavigationBars = lightBars
+                }
                 Surface(Modifier.fillMaxSize()) {
                     val rendered = snapshot
                     val renderedView = rendered.view
@@ -115,51 +129,50 @@ class PreviewActivity : ComponentActivity() {
                         BackHandler(enabled = shellState.overlay != null || shellState.shared != null) {
                             shellState = ShellReducer.reduce(shellState, ShellAction.Back)
                         }
-                        Column(Modifier.fillMaxSize()) {
-                            status?.let {
-                                Text(it, Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp))
-                            }
-                            Box(Modifier.weight(1f)) {
-                                GalleryShell(
-                                    libraryView = renderedView,
-                                    controlledState = shellState,
-                                    onShellAction = { action ->
-                                        if (snapshot === rendered && viewer.window == null) {
-                                            val next = ShellReducer.reduce(shellState, action)
-                                            if (next.theme != shellState.theme) {
-                                                preferences.edit().putString("theme", next.theme.name).apply()
-                                            }
-                                            shellState = next
+                        shellSaveableState.SaveableStateProvider("gallery-shell") {
+                            GalleryShell(
+                                libraryView = renderedView,
+                                folderName = rendered.name,
+                                loading = loading,
+                                message = status,
+                                hasSelectedFolder = root != null,
+                                controlledState = shellState,
+                                onShellAction = { action ->
+                                    if (snapshot === rendered && viewer.window == null) {
+                                        val next = ShellReducer.reduce(shellState, action)
+                                        if (next.theme != shellState.theme) {
+                                            preferences.edit().putString("theme", next.theme.name).apply()
                                         }
-                                    },
-                                    onChooseFolder = {
-                                        try {
-                                            folderPicker.launch(SafFolderPicker.intent())
-                                        } catch (_: android.content.ActivityNotFoundException) {
-                                            status = "Системный выбор папки недоступен"
-                                        }
-                                    },
-                                    availableFilters = listOf(MediaFilter.ALL, MediaFilter.PHOTO),
-                                    onRefresh = { refresh() },
-                                    thumbnail = { photo, modifier ->
-                                        FolderImage(rendered, photo.id, 256, modifier, ContentScale.Crop)
-                                    },
-                                    onSelectMedia = { id, expectedRevision, filter ->
-                                        if (snapshot === rendered && revision == expectedRevision &&
-                                            viewer.window == null && shellState.root == Root.GALLERY &&
-                                            shellState.filter == filter && shellState.shared == null && shellState.overlay == null &&
-                                            rendered.hasGrant(contentResolver)) {
-                                            val ids = renderedView.library?.gallery(filter)?.map { it.id }.orEmpty()
-                                            val candidate = PreviewSelection(renderedView, expectedRevision, ids)
-                                            val result = candidate.open(renderedView, revision, id)
-                                            if (result.window != null) {
-                                                selection = candidate
-                                                viewer = result
-                                            }
+                                        shellState = next
+                                    }
+                                },
+                                onChooseFolder = {
+                                    try {
+                                        folderPicker.launch(SafFolderPicker.intent())
+                                    } catch (_: android.content.ActivityNotFoundException) {
+                                        status = "Системный выбор папки недоступен"
+                                    }
+                                },
+                                availableFilters = listOf(MediaFilter.ALL, MediaFilter.PHOTO),
+                                onRefresh = { refresh() },
+                                thumbnail = { photo, modifier ->
+                                    FolderImage(rendered, photo.id, 256, modifier, ContentScale.Crop)
+                                },
+                                onSelectMedia = { id, expectedRevision, filter ->
+                                    if (snapshot === rendered && revision == expectedRevision &&
+                                        viewer.window == null && shellState.root == Root.GALLERY &&
+                                        shellState.filter == filter && shellState.shared == null && shellState.overlay == null &&
+                                        rendered.hasGrant(contentResolver)) {
+                                        val ids = renderedView.library?.gallery(filter)?.map { it.id }.orEmpty()
+                                        val candidate = PreviewSelection(renderedView, expectedRevision, ids)
+                                        val result = candidate.open(renderedView, revision, id)
+                                        if (result.window != null) {
+                                            selection = candidate
+                                            viewer = result
                                         }
                                     }
-                                )
-                            }
+                                }
+                            )
                         }
                     }
                 }
@@ -185,6 +198,7 @@ class PreviewActivity : ComponentActivity() {
     private fun stopRefresh() {
         activeTicket?.let(gate::cancel)
         activeTicket = null
+        loading = false
         cancellation?.cancel()
         run?.cancel()
         cancellation = null
@@ -203,14 +217,15 @@ class PreviewActivity : ComponentActivity() {
         cancellation = signal
         closeViewer()
         snapshot = PreviewFolder()
-        status = "Читаю фотографии из выбранной папки…"
+        status = null
+        loading = true
         run = lifecycleScope.launch {
             val result = try {
                 withContext(Dispatchers.IO) { readFolder(uri, signal) }
             } catch (e: CancellationException) {
                 if (gate.cancel(ticket)) {
                     activeTicket = null
-                    status = null
+                    loading = false
                 }
                 throw e
             } catch (_: Exception) {
@@ -221,7 +236,7 @@ class PreviewActivity : ComponentActivity() {
                 cancellation = null
                 snapshot = result.takeIf { it.uri == null || it.hasGrant(contentResolver) }
                     ?: PreviewFolder(LibraryView(LibraryStatus.DENIED, null, null))
-                status = null
+                loading = false
             }
         }
     }
@@ -241,19 +256,40 @@ class PreviewActivity : ComponentActivity() {
                 val photos = store.load(grant)?.rows.orEmpty().filter {
                     it.kind == MediaKind.PHOTO && it.availability == Availability.AVAILABLE
                 }.associateBy { it.assetId }
-                PreviewFolder(view, uri, photos)
+                val name = if (tree.isCurrent(grant)) readFolderName(uri, signal) else null
+                PreviewFolder(view, uri, photos, name)
             } finally { session.close() }
         } finally { database.close() }
+    }
+
+    private fun readFolderName(treeUri: Uri, signal: CancellationSignal): String? {
+        val document = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
+        return try {
+            contentResolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null, null, null, signal)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0)?.takeIf(String::isNotBlank) else null
+                }
+        } catch (_: SecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
 
     @Composable
     private fun FolderImage(folder: PreviewFolder, id: AssetId, edge: Int, modifier: Modifier, scale: ContentScale) {
         key(folder, id, edge) {
-            val image by produceState<android.graphics.Bitmap?>(null) {
-                value = withContext(PhotoDecodeDispatcher) { folder.decode(contentResolver, id, edge) }
-            }
-            image?.let { bitmap ->
+            val (loaded, image) = produceState<Pair<Boolean, android.graphics.Bitmap?>>(false to null) {
+                value = true to withContext(PhotoDecodeDispatcher) { folder.decode(contentResolver, id, edge) }
+            }.value
+            val bitmap = image
+            if (bitmap != null) {
                 Image(bitmap.asImageBitmap(), folder.photos[id]?.entry?.name, modifier, contentScale = scale)
+            } else {
+                Box(modifier, contentAlignment = Alignment.Center) {
+                    if (scale == ContentScale.Fit) Text(if (loaded) "Фотография недоступна" else "Загрузка фотографии…",
+                        color = androidx.compose.ui.graphics.Color(0xFFFAFAFA))
+                }
             }
         }
     }

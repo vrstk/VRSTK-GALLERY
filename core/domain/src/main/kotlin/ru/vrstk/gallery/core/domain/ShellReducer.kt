@@ -32,8 +32,8 @@ object ShellReducer {
                 if (state.root == Root.GALLERY && state.shared == null && state.overlay == null)
                     state.copy(filter = action.filter) else state
             is ShellAction.SetLayout ->
-                if (state.root == Root.GALLERY && state.shared == null &&
-                    state.overlay == ShellOverlay.SORT)
+                if ((state.root == Root.GALLERY && state.shared == null && state.overlay == ShellOverlay.SORT) ||
+                    (state.shared == SharedScreen.SETTINGS && state.overlay == null))
                     state.copy(layout = action.layout) else state
             is ShellAction.SetSearch ->
                 if (state.root == Root.SEARCH && state.shared == null && state.overlay == null)
