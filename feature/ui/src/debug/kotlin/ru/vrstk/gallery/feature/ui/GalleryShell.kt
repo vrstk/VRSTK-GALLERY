@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -264,7 +265,11 @@ fun GalleryShell(
 
         val overlay = state.overlay
         if (overlay != null) {
-            ModalBottomSheet(onDismissRequest = { dispatch(ShellAction.Back) }) {
+            ModalBottomSheet(
+                onDismissRequest = { dispatch(ShellAction.Back) },
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
                     when (overlay) {
                         ShellOverlay.ADD -> {
@@ -314,7 +319,7 @@ private fun SettingChoice(label: String, selected: Boolean, onClick: () -> Unit)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected, onClick = onClick, role = Role.RadioButton).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         RadioButton(selected, onClick = null, colors = RadioButtonDefaults.colors(
-            selectedColor = colors.onSurface,
+            selectedColor = if (colors.background.luminance() < 0.5f) colors.primary else colors.onSurface,
             unselectedColor = colors.onSurfaceVariant
         ))
         Spacer(Modifier.width(10.dp))
