@@ -98,6 +98,30 @@ class PreviewActivity : ComponentActivity() {
                     val rendered = snapshot
                     val renderedView = rendered.view
                     val revision = renderedView.revision
+                    var aspectRatios by remember(rendered) { mutableStateOf<Map<AssetId, Double>?>(null) }
+                    LaunchedEffect(rendered, shellState.layout) {
+                        if (shellState.layout == GalleryLayout.JUSTIFIED && revision != null &&
+                            rendered.photos.isNotEmpty() && aspectRatios == null) {
+                            val ratios = withContext(PhotoDecodeDispatcher) {
+                                val worker = currentCoroutineContext()
+                                val values = mutableMapOf<AssetId, Double>()
+                                for (id in rendered.photos.keys) {
+                                    worker.ensureActive()
+                                    if (!rendered.hasGrant(contentResolver)) return@withContext null
+                                    rendered.aspectRatio(contentResolver, id) { worker.isActive }?.let { values[id] = it }
+                                }
+                                values.toMap()
+                            }
+                            if (snapshot === rendered && shellState.layout == GalleryLayout.JUSTIFIED) {
+                                if (ratios != null && rendered.hasGrant(contentResolver)) {
+                                    aspectRatios = ratios
+                                } else {
+                                    closeViewer()
+                                    snapshot = PreviewFolder(LibraryView(LibraryStatus.DENIED, null, null))
+                                }
+                            }
+                        }
+                    }
                     val opened = viewer
                     val active = selection
                     if (active != null && opened.window != null && revision != null) {
@@ -160,6 +184,10 @@ class PreviewActivity : ComponentActivity() {
                                 onRefresh = { refresh() },
                                 thumbnail = { photo, modifier ->
                                     FolderImage(rendered, photo.id, 256, modifier, ContentScale.Crop)
+                                },
+                                aspectRatios = aspectRatios,
+                                fitThumbnail = { photo, modifier ->
+                                    FolderImage(rendered, photo.id, 512, modifier, ContentScale.Fit)
                                 },
                                 onSelectMedia = { id, expectedRevision, filter ->
                                     if (snapshot === rendered && revision == expectedRevision &&
