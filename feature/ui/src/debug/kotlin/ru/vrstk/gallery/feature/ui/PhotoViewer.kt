@@ -1,16 +1,23 @@
 package ru.vrstk.gallery.feature.ui
 
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import ru.vrstk.gallery.core.domain.ViewerReducer
 import ru.vrstk.gallery.core.domain.ViewerState
@@ -29,9 +36,12 @@ fun PhotoViewer(
     val safe = ViewerReducer.revalidate(state, generation)
     val window = safe.window
     val latestOnOpen = rememberUpdatedState(onOpen)
+    var controlsVisible by remember { mutableStateOf(true) }
     Surface(color = Color(0xFF09090B), contentColor = Color(0xFFFAFAFA)) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            GalleryIconButton(R.drawable.vrstk_back, "Вернуться в галерею", onClick = onBack)
+            if (controlsVisible || window == null) {
+                GalleryIconButton(R.drawable.vrstk_back, "Вернуться в галерею", onClick = onBack)
+            }
             val swipe = Modifier.pointerInput(window) {
                 val threshold = 48.dp.toPx()
                 var distance = 0f
@@ -46,11 +56,22 @@ fun PhotoViewer(
                     distance += amount
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().then(swipe), contentAlignment = Alignment.Center) {
+            val toggleControls = if (window == null) Modifier else Modifier
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { controlsVisible = !controlsVisible })
+                }
+                .semantics {
+                    onClick(label = if (controlsVisible) "Скрыть управление" else "Показать управление") {
+                        controlsVisible = !controlsVisible
+                        true
+                    }
+                }
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().then(swipe).then(toggleControls),
+                contentAlignment = Alignment.Center) {
                 if (window == null) Text("Нет доступного изображения")
                 else imageContent(window.current, safe.zoom)
             }
-            if (window != null) {
+            if (window != null && controlsVisible) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     if (maxWidth >= 336.dp) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
