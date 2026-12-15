@@ -37,12 +37,15 @@ fun GalleryShell(
     folderName: String? = null,
     loading: Boolean = false,
     message: String? = null,
-    hasSelectedFolder: Boolean = false
+    hasSelectedFolder: Boolean = false,
+    aspectRatios: Map<AssetId, Double>? = null,
+    fitThumbnail: (@Composable (PublicMedia, Modifier) -> Unit)? = null
 ) {
     require((controlledState == null) == (onShellAction == null))
     var localState by remember { mutableStateOf(ShellPreferencesCodec.restore(initialPreferences)) }
     val state = controlledState ?: localState
     val sharedScreen = state.shared
+    val availableLayouts = GalleryLayout.entries.filter { it != GalleryLayout.JUSTIFIED || fitThumbnail != null }
     fun dispatch(action: ShellAction) {
         if (onShellAction != null) {
             onShellAction(action)
@@ -148,7 +151,7 @@ fun GalleryShell(
                                 }
                                 Text("Вид галереи", style = MaterialTheme.typography.titleLarge)
                                 Column(Modifier.selectableGroup()) {
-                                    GalleryLayout.entries.forEach { layout ->
+                                    availableLayouts.forEach { layout ->
                                         SettingChoice(layout.label(), state.layout == layout) { dispatch(ShellAction.SetLayout(layout)) }
                                     }
                                 }
@@ -197,8 +200,13 @@ fun GalleryShell(
                                 if (media != null && media.isNotEmpty()) {
                                     val select: ((AssetId) -> Unit)? = if (onSelectMedia == null || revision == null) null
                                     else { id -> onSelectMedia(id, revision, state.filter) }
+                                    if (state.layout == GalleryLayout.JUSTIFIED && aspectRatios == null && fitThumbnail != null) {
+                                        Text("Определяю пропорции фотографий…", Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelLarge)
+                                    }
                                     MediaGrid(media, state.layout, Modifier.weight(1f), select, thumbnail,
-                                        bottomPadding = if (canAdd) 80.dp else 3.dp)
+                                        bottomPadding = if (canAdd) 80.dp else 3.dp,
+                                        aspectRatios = aspectRatios, fitThumbnail = fitThumbnail)
                                 } else if (!loading && onChooseFolder != null && libraryView.status in
                                     listOf(LibraryStatus.NOT_LOADED, LibraryStatus.DENIED, LibraryStatus.UNAVAILABLE)) {
                                     TextButton(onClick = onChooseFolder, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Выбрать папку") }
@@ -285,7 +293,7 @@ fun GalleryShell(
                         ShellOverlay.SORT -> {
                             Text("Вид галереи", style = MaterialTheme.typography.titleLarge)
                             Column(Modifier.selectableGroup()) {
-                                GalleryLayout.entries.forEach { layout ->
+                                availableLayouts.forEach { layout ->
                                     SettingChoice(layout.label(), state.layout == layout) {
                                         dispatch(ShellAction.SetLayout(layout))
                                         dispatch(ShellAction.Back)
@@ -340,7 +348,11 @@ private fun SharedScreen.title() = when (this) {
     SharedScreen.ABOUT -> "О приложении"
 }
 
-private fun GalleryLayout.label() = if (this == GalleryLayout.GRID) "Сетка" else "Список"
+private fun GalleryLayout.label() = when (this) {
+    GalleryLayout.GRID -> "Сетка"
+    GalleryLayout.LIST -> "Список"
+    GalleryLayout.JUSTIFIED -> "Адаптивная (Justified)"
+}
 private fun ThemeMode.label() = when (this) {
     ThemeMode.SYSTEM -> "Системная"
     ThemeMode.LIGHT -> "Светлая"
