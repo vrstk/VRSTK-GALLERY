@@ -53,14 +53,15 @@ class PreviewActivity : ComponentActivity() {
     private var viewer by mutableStateOf(ViewerState())
     private var shellState by mutableStateOf(ShellState(onboarding = false))
     private val folderPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
         val uri = result.data?.data ?: return@registerForActivityResult
         if (!isLocalFolder(uri)) {
-            status = "Выберите папку во внутренней памяти или на SD-карте"
+            status = folderSelectionError("Поддерживаются только папки во внутренней памяти и на SD-карте.")
             return@registerForActivityResult
         }
         val granted = SafFolderPicker.persistReadGrant(contentResolver, result.resultCode, result.data)
         if (granted == null) {
-            status = "Не удалось получить доступ к папке"
+            status = folderSelectionError("Не удалось получить доступ к выбранной папке.")
             return@registerForActivityResult
         }
         val previous = root
@@ -194,6 +195,9 @@ class PreviewActivity : ComponentActivity() {
         snapshot = PreviewFolder()
         super.onStop()
     }
+
+    private fun folderSelectionError(reason: String): String =
+        if (root != null) "$reason Предыдущая папка не изменена." else reason
 
     private fun stopRefresh() {
         activeTicket?.let(gate::cancel)
