@@ -9,7 +9,7 @@ enum class Root(val uxId: String, val label: String) {
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 enum class MediaFilter { ALL, PHOTO, VIDEO, GIF }
-enum class GalleryLayout { GRID, LIST }
+enum class GalleryLayout { GRID, LIST, JUSTIFIED }
 
 enum class ShellOverlay(val uxId: String) {
     ADD("UX19"), MENU("UX35"), SORT("UX03")
