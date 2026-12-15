@@ -32,6 +32,7 @@ serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref 
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 
 [libraries]
+activity-compose = { module = "androidx.activity:activity-compose", version = "1.13.0" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 material3 = { module = "androidx.compose.material3:material3" }

@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.ksp)
 }
 android {
     namespace = "ru.vrstk.gallery.core.database"
@@ -16,8 +17,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
-// Built-in Kotlin (AGP 9+). External dependencies remain dormant pending resolution.
 dependencies {
+    debugImplementation(libs.room.runtime)
+    add("kspDebug", libs.room.compiler)
+
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
 }
+
+ksp { arg("room.schemaLocation", layout.buildDirectory.dir("schemas").get().asFile.path) }

@@ -2,8 +2,23 @@
 gradle.beforeProject { p ->
     p.dependencyLocking.lockMode = org.gradle.api.artifacts.dsl.LockMode.STRICT
     p.configurations.configureEach { c ->
-        if (c.name in ['debugCompileClasspath','debugRuntimeClasspath','compileClasspath','runtimeClasspath','foundationProcessor']) {
+        def compiler = c.name in ['kotlinBuildToolsApiClasspath', 'kotlinCompilerClasspath',
+            'kotlinCompilerPluginClasspath', 'kotlinCompilerPluginClasspathMain',
+            'kotlinCompilerPluginClasspathDebug']
+        def processor = p.path == ':core:database' && c.name in [
+            '_agp_internal_debug_kspClasspath', 'kspDebugKotlinProcessorClasspath',
+            'kspPluginClasspath', 'kspPluginClasspathNonEmbeddable']
+        if (compiler || processor || c.name in ['debugCompileClasspath','debugRuntimeClasspath','compileClasspath','runtimeClasspath','foundationProcessor']) {
             c.resolutionStrategy.activateDependencyLocking()
+        }
+        if (compiler || processor) {
+            c.resolutionStrategy.eachDependency { d ->
+                if (d.requested.group == 'org.jetbrains.kotlin' &&
+                    (d.requested.name == 'kotlin-reflect' || (processor && d.requested.name == 'kotlin-metadata-jvm'))) {
+                    d.useVersion('2.4.21')
+                    d.because('Use the reviewed compiler and annotation processor metadata parsers')
+                }
+            }
         }
     }
     p.buildscript.configurations.configureEach { c ->

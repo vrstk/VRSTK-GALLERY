@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.compose.compiler)
 }
 android {
     namespace = "ru.vrstk.gallery"
@@ -12,14 +13,13 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         applicationId = "ru.vrstk.gallery"
         targetSdk = libs.versions.targetSdk.get().toInt()
-        // Placeholder internal version only; no release version assigned.
         versionCode = 1
-        versionName = "0.1.0-foundation"
+        versionName = "0.1.0"
     }
     buildTypes {
         debug {
             applicationIdSuffix = ".dev"
-            versionNameSuffix = "-dev"
+            versionNameSuffix = "-preview"
         }
     }
     compileOptions {
@@ -27,8 +27,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
-// Built-in Kotlin (AGP 9+). External dependencies remain dormant pending resolution.
 dependencies {
+    debugImplementation(libs.activity.compose)
+    debugImplementation(libs.lifecycle.viewmodel.compose)
+    debugImplementation(libs.room.runtime)
+    debugImplementation(libs.coroutines.core)
+
+    debugImplementation(platform(libs.compose.bom))
+    debugImplementation(libs.compose.ui)
+    debugImplementation(libs.material3)
+
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
     implementation(project(":core:database"))

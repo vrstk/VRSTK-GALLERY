@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.compose.compiler)
 }
 android {
     namespace = "ru.vrstk.gallery.core.designsystem"
@@ -16,7 +17,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
-// Built-in Kotlin (AGP 9+). External dependencies remain dormant pending resolution.
 dependencies {
+    debugImplementation(platform(libs.compose.bom))
+    debugImplementation(libs.compose.ui)
+    debugImplementation(libs.material3)
+
     implementation(project(":core:model"))
 }
