@@ -12,10 +12,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import ru.vrstk.gallery.core.domain.JustifiedLayout
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -30,11 +33,39 @@ fun MediaGrid(
     modifier: Modifier = Modifier,
     onSelect: ((AssetId) -> Unit)? = null,
     thumbnail: (@Composable (PublicMedia, Modifier) -> Unit)? = null,
-    bottomPadding: Dp = 3.dp
+    bottomPadding: Dp = 3.dp,
+    aspectRatios: Map<AssetId, Double>? = null,
+    fitThumbnail: (@Composable (PublicMedia, Modifier) -> Unit)? = null
 ) {
     val padding = PaddingValues(start = 3.dp, end = 3.dp, top = 3.dp, bottom = bottomPadding)
     val tile = RoundedCornerShape(4.dp)
-    if (layout == GalleryLayout.GRID) {
+    if (layout == GalleryLayout.JUSTIFIED && aspectRatios != null && fitThumbnail != null) {
+        BoxWithConstraints(modifier.fillMaxWidth()) {
+            val density = LocalDensity.current
+            val side = with(density) { 3.dp.roundToPx() }
+            val width = (constraints.maxWidth - 2 * side).coerceIn(1, 100_000)
+            val height = with(density) { 120.dp.roundToPx() }.coerceIn(1, 100_000)
+            val gap = side.coerceIn(0, width)
+            val rows = remember(items, aspectRatios, width, height, gap) {
+                JustifiedLayout.rows(items.map { aspectRatios[it.id] }, width, height, gap)
+            }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = padding,
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                items(rows, key = { items[it.first].id.value }) { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(with(density) { gap.toDp() })) {
+                        row.widths.forEachIndexed { index, cellWidth ->
+                            val photo = items[row.first + index]
+                            Box(Modifier.size(with(density) { cellWidth.toDp() }, with(density) { row.height.toDp() })
+                                .clip(tile).background(MaterialTheme.colorScheme.surfaceVariant)
+                                .openPhoto(photo, onSelect), contentAlignment = Alignment.Center) {
+                                fitThumbnail(photo, Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else if (layout != GalleryLayout.LIST) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 96.dp), modifier = modifier,
             contentPadding = padding,
