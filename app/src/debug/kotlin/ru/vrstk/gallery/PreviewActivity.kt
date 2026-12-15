@@ -103,7 +103,7 @@ class PreviewActivity : ComponentActivity() {
                     if (active != null && opened.window != null && revision != null) {
                         fun current() = selection === active && snapshot === rendered
                         fun move(id: AssetId) {
-                            if (!current() || viewer != opened) return
+                            if (!current() || viewer.window != opened.window) return
                             viewer = active.move(viewer, renderedView, revision, id)
                             if (viewer.window == null) closeViewer()
                         }
@@ -111,13 +111,15 @@ class PreviewActivity : ComponentActivity() {
                         LaunchedEffect(active, opened.window, opened.slideshow) {
                             if (opened.slideshow) {
                                 delay(3000)
-                                if (current() && viewer == opened) ViewerReducer.tick(viewer, revision)?.let(::move)
+                                if (current() && viewer.window == opened.window && viewer.slideshow) {
+                                    ViewerReducer.tick(viewer, revision)?.let(::move)
+                                }
                             }
                         }
                         PhotoViewer(
                             state = opened, generation = revision, onOpen = ::move,
-                            onZoom = { if (current()) viewer = ViewerReducer.zoom(viewer, it, revision) },
-                            onSlideshow = { if (current()) viewer = ViewerReducer.slideshow(viewer, it, revision) },
+                            onZoom = { if (current() && viewer.window == opened.window) viewer = ViewerReducer.zoom(viewer, it, revision) },
+                            onSlideshow = { if (current() && viewer.window == opened.window) viewer = ViewerReducer.slideshow(viewer, it, revision) },
                             onBack = ::closeViewer,
                             imageContent = { id, zoom ->
                                 FolderImage(rendered, id, 1600, Modifier.fillMaxSize().graphicsLayer {
