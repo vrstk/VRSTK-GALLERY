@@ -12,8 +12,12 @@ data class ViewerTransform(val scale: Float = 1f, val x: Float = 0f, val y: Floa
         val fittedHeight = min(height.toDouble(), width / aspect)
         val maxX = ((fittedWidth * z - width) / 2).coerceAtLeast(0.0).toFloat()
         val maxY = ((fittedHeight * z - height) / 2).coerceAtLeast(0.0).toFloat()
-        return ViewerTransform(z, (x.takeIf { it.isFinite() } ?: 0f).coerceIn(-maxX, maxX),
-            (y.takeIf { it.isFinite() } ?: 0f).coerceIn(-maxY, maxY))
+        fun axis(value: Float, limit: Float): Float {
+            if (limit == 0f || !value.isFinite()) return 0f
+            val clamped = value.coerceIn(-limit, limit)
+            return if (clamped == 0f) 0f else clamped
+        }
+        return ViewerTransform(z, axis(x, maxX), axis(y, maxY))
     }
 
     fun change(factor: Float, panX: Float, panY: Float, anchorX: Float, anchorY: Float,
