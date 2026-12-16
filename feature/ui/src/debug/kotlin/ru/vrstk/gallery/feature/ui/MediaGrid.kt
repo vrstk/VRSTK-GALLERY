@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import ru.vrstk.gallery.core.model.AssetId
 import ru.vrstk.gallery.core.model.GalleryLayout
 import ru.vrstk.gallery.core.model.PublicMedia
+import ru.vrstk.gallery.core.model.ThumbnailSize
 
 @Composable
 fun MediaGrid(
@@ -35,7 +36,8 @@ fun MediaGrid(
     thumbnail: (@Composable (PublicMedia, Modifier) -> Unit)? = null,
     bottomPadding: Dp = 3.dp,
     aspectRatios: Map<AssetId, Double>? = null,
-    fitThumbnail: (@Composable (PublicMedia, Modifier) -> Unit)? = null
+    fitThumbnail: (@Composable (PublicMedia, Modifier) -> Unit)? = null,
+    thumbnailSize: ThumbnailSize = ThumbnailSize.MEDIUM
 ) {
     val padding = PaddingValues(start = 3.dp, end = 3.dp, top = 3.dp, bottom = bottomPadding)
     val tile = RoundedCornerShape(4.dp)
@@ -44,7 +46,7 @@ fun MediaGrid(
             val density = LocalDensity.current
             val side = with(density) { 3.dp.roundToPx() }
             val width = (constraints.maxWidth - 2 * side).coerceIn(1, 100_000)
-            val height = with(density) { 120.dp.roundToPx() }.coerceIn(1, 100_000)
+            val height = with(density) { thumbnailSize.rowDp.dp.roundToPx() }.coerceIn(1, 100_000)
             val gap = side.coerceIn(0, width)
             val rows = remember(items, aspectRatios, width, height, gap) {
                 JustifiedLayout.rows(items.map { aspectRatios[it.id] }, width, height, gap)
@@ -67,7 +69,7 @@ fun MediaGrid(
         }
     } else if (layout != GalleryLayout.LIST) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 96.dp), modifier = modifier,
+            columns = GridCells.Adaptive(minSize = thumbnailSize.gridDp.dp), modifier = modifier,
             contentPadding = padding,
             horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)
