@@ -1,6 +1,10 @@
 package ru.vrstk.gallery.feature.ui
 
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
@@ -15,6 +19,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.abs
+import ru.vrstk.gallery.core.domain.ViewerTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -28,37 +38,80 @@ fun PhotoViewer(
     state: ViewerState,
     generation: Long,
     onOpen: (AssetId) -> Unit,
-    onZoom: (Int) -> Unit,
     onSlideshow: (Boolean) -> Unit,
     onBack: () -> Unit,
-    imageContent: @Composable (AssetId, Int) -> Unit
+    imageContent: @Composable (AssetId, Modifier, (Double) -> Unit) -> Unit
 ) {
     val safe = ViewerReducer.revalidate(state, generation)
     val window = safe.window
     val latestOnOpen = rememberUpdatedState(onOpen)
     var controlsVisible by remember { mutableStateOf(true) }
+    var transform by remember(window) { mutableStateOf(ViewerTransform()) }
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    var aspect by remember(window) { mutableStateOf<Double?>(null) }
+    val bounded = transform.bounded(viewport.width, viewport.height, aspect)
+    fun setScale(target: Float, anchor: Offset = Offset(viewport.width / 2f, viewport.height / 2f)) {
+        transform = transform.change(target.coerceIn(1f, 4f) / transform.scale, 0f, 0f,
+            anchor.x - viewport.width / 2f, anchor.y - viewport.height / 2f,
+            viewport.width, viewport.height, aspect)
+    }
+    val latestSetScale = rememberUpdatedState<(Float, Offset) -> Unit> { target, anchor -> setScale(target, anchor) }
     Surface(color = Color(0xFF09090B), contentColor = Color(0xFFFAFAFA)) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             if (controlsVisible || window == null) {
                 GalleryIconButton(R.drawable.vrstk_back, "Вернуться в галерею", onClick = onBack)
             }
-            val swipe = Modifier.pointerInput(window) {
+            val gestures = if (window == null) Modifier else Modifier.pointerInput(window) {
                 val threshold = 48.dp.toPx()
-                var distance = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { distance = 0f },
-                    onDragEnd = {
-                        if (distance > threshold) window?.previous?.let(latestOnOpen.value)
-                        if (distance < -threshold) window?.next?.let(latestOnOpen.value)
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var total = Offset.Zero
+                    var dragged = false
+                    var multiple = false
+                    val beganAtFit = transform.scale <= 1f
+                    var canceled = false
+                    do {
+                        val event = awaitPointerEvent()
+                        if (event.changes.any { it.isConsumed && it.position != it.previousPosition }) {
+                            canceled = true
+                            break
+                        }
+                        if (event.changes.count { it.pressed } > 1) multiple = true
+                        val pan = event.calculatePan()
+                        val zoom = event.calculateZoom()
+                        total += pan
+                        if (!dragged && (multiple || total.getDistance() > viewConfiguration.touchSlop)) {
+                            dragged = true
+                        }
+                        if (dragged) {
+                            if (multiple || !beganAtFit) {
+                                val anchor = event.calculateCentroid(useCurrent = false)
+                                if (anchor != Offset.Unspecified) {
+                                    transform = transform.change(zoom, pan.x, pan.y,
+                                        anchor.x - viewport.width / 2f, anchor.y - viewport.height / 2f,
+                                        viewport.width, viewport.height, aspect)
+                                }
+                            }
+                            event.changes.forEach { change ->
+                                if (change.position != change.previousPosition) change.consume()
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                    if (!canceled && dragged && beganAtFit && !multiple &&
+                        abs(total.x) > threshold && abs(total.x) > abs(total.y)) {
+                        if (total.x > 0) window.previous?.let(latestOnOpen.value)
+                        else window.next?.let(latestOnOpen.value)
                     }
-                ) { change, amount ->
-                    change.consume()
-                    distance += amount
                 }
             }
             val toggleControls = if (window == null) Modifier else Modifier
-                .pointerInput(Unit) {
-                    detectTapGestures(onTap = { controlsVisible = !controlsVisible })
+                .pointerInput(window) {
+                    detectTapGestures(
+                        onTap = { controlsVisible = !controlsVisible },
+                        onDoubleTap = { point ->
+                            latestSetScale.value(if (transform.scale > 1f) 1f else 2f, point)
+                        }
+                    )
                 }
                 .semantics {
                     onClick(label = if (controlsVisible) "Скрыть управление" else "Показать управление") {
@@ -66,22 +119,34 @@ fun PhotoViewer(
                         true
                     }
                 }
-            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().then(swipe).then(toggleControls),
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()
+                .onSizeChanged { size ->
+                    viewport = size
+                    transform = transform.bounded(size.width, size.height, aspect)
+                }.then(gestures).then(toggleControls),
                 contentAlignment = Alignment.Center) {
                 if (window == null) Text("Нет доступного изображения")
-                else imageContent(window.current, safe.zoom)
+                else imageContent(window.current, Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = bounded.scale
+                    scaleY = bounded.scale
+                    translationX = bounded.x
+                    translationY = bounded.y
+                }) { ratio ->
+                    aspect = ratio
+                    transform = transform.bounded(viewport.width, viewport.height, aspect)
+                }
             }
             if (window != null && controlsVisible) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     if (maxWidth >= 336.dp) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                             NavigationControls(window, safe, onOpen, onSlideshow)
-                            ZoomControls(safe.zoom, onZoom)
+                            ZoomControls(bounded.scale) { setScale(it) }
                         }
                     } else {
                         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                             Row { NavigationControls(window, safe, onOpen, onSlideshow) }
-                            Row { ZoomControls(safe.zoom, onZoom) }
+                            Row { ZoomControls(bounded.scale) { setScale(it) } }
                         }
                     }
                 }
@@ -111,8 +176,8 @@ private fun NavigationControls(
 }
 
 @Composable
-private fun ZoomControls(zoom: Int, onZoom: (Int) -> Unit) {
-    GalleryIconButton(R.drawable.vrstk_minus, "Уменьшить масштаб", zoom > 1) { onZoom(-1) }
-    GalleryIconButton(R.drawable.vrstk_plus, "Увеличить масштаб", zoom < 4) { onZoom(1) }
-    GalleryIconButton(R.drawable.vrstk_reset, "Сбросить масштаб", zoom > 1) { onZoom(1 - zoom) }
+private fun ZoomControls(zoom: Float, onZoom: (Float) -> Unit) {
+    GalleryIconButton(R.drawable.vrstk_minus, "Уменьшить масштаб", zoom > 1f) { onZoom((zoom - 1f).coerceAtLeast(1f)) }
+    GalleryIconButton(R.drawable.vrstk_plus, "Увеличить масштаб", zoom < 4f) { onZoom((zoom + 1f).coerceAtMost(4f)) }
+    GalleryIconButton(R.drawable.vrstk_reset, "Сбросить масштаб", zoom > 1f) { onZoom(1f) }
 }
