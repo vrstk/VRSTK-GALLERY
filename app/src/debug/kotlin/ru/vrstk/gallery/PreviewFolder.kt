@@ -19,8 +19,7 @@ internal class PreviewFolder(
     val photos: Map<AssetId, IndexRow> = emptyMap(),
     val name: String? = null
 ) {
-    fun hasGrant(resolver: ContentResolver): Boolean =
-        uri != null && resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+    fun hasGrant(resolver: ContentResolver): Boolean = uri?.let { hasPreviewReadGrant(resolver, it) } ?: false
 
     // Read one authorized image at a time. ImageDecoder provides header dimensions;
     // a tiny sampled decode confirms that it is readable, without retaining pixels.
@@ -64,3 +63,9 @@ internal class PreviewFolder(
         return (result as? ThumbnailResult.Ready)?.bitmap
     }
 }
+
+// A missing grant or failed permission query is never treated as permission.
+internal fun hasPreviewReadGrant(resolver: ContentResolver, uri: Uri): Boolean = try {
+    resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+} catch (_: SecurityException) { false }
+  catch (_: IllegalStateException) { false }
