@@ -102,6 +102,19 @@ class PreviewActivity : ComponentActivity() {
                     val rendered = snapshot
                     val renderedView = rendered.view
                     val revision = renderedView.revision
+                    // Recheck visible grants while the current projection is on screen.
+                    // onStop and refresh still clear all media immediately.
+                    LaunchedEffect(rendered) {
+                        if (rendered.uri != null) {
+                            while (snapshot === rendered) {
+                                if (!rendered.hasGrant(contentResolver)) {
+                                    invalidateProjection(rendered)
+                                    break
+                                }
+                                delay(1000)
+                            }
+                        }
+                    }
                     val order = galleryOrder
                     val fileFacts = remember(rendered) {
                         rendered.photos.mapValues { (_, row) ->
@@ -135,7 +148,14 @@ class PreviewActivity : ComponentActivity() {
                     val opened = viewer
                     val active = selection
                     if (active != null && opened.window != null && revision != null) {
-                        fun current() = selection === active && snapshot === rendered
+                        fun current(): Boolean {
+                            if (selection !== active || snapshot !== rendered) return false
+                            if (!rendered.hasGrant(contentResolver)) {
+                                invalidateProjection(rendered)
+                                return false
+                            }
+                            return true
+                        }
                         fun move(id: AssetId) {
                             if (!current() || viewer.window != opened.window) return
                             viewer = active.move(viewer, renderedView, revision, id)
@@ -198,7 +218,9 @@ class PreviewActivity : ComponentActivity() {
                                 galleryOrder = order,
                                 fileFacts = fileFacts,
                                 onGalleryOrder = { value ->
-                                    if (snapshot === rendered && viewer.window == null) {
+                                    if (snapshot === rendered && viewer.window == null &&
+                                        shellState.root == Root.GALLERY && shellState.shared == null &&
+                                        shellState.overlay == ShellOverlay.SORT) {
                                         galleryOrder = value
                                         preferences.edit().putString("gallery-order", value.name).apply()
                                     }
@@ -253,6 +275,14 @@ class PreviewActivity : ComponentActivity() {
     private fun folderSelectionError(reason: String): String =
         if (root != null) "$reason Предыдущая папка не изменена." else reason
 
+    private fun invalidateProjection(rendered: PreviewFolder) {
+        if (snapshot !== rendered) return
+        stopRefresh()
+        closeViewer()
+        snapshot = PreviewFolder(LibraryView(LibraryStatus.DENIED, null, null))
+        status = null
+    }
+
     private fun stopRefresh() {
         activeTicket?.let(gate::cancel)
         activeTicket = null
@@ -269,6 +299,11 @@ class PreviewActivity : ComponentActivity() {
             status = null
             return
         }
+        // Do not open a database or query documents when the persisted read grant is gone.
+        if (!hasPreviewReadGrant(contentResolver, uri)) {
+            invalidateProjection(snapshot)
+            return
+        }
         val ticket = gate.begin() ?: return
         val signal = CancellationSignal()
         activeTicket = ticket
@@ -283,17 +318,28 @@ class PreviewActivity : ComponentActivity() {
             } catch (e: CancellationException) {
                 if (gate.cancel(ticket)) {
                     activeTicket = null
+                    cancellation = null
+                    run = null
+                    snapshot = PreviewFolder(LibraryView(LibraryStatus.CANCELED, null, null))
                     loading = false
                 }
                 throw e
+            } catch (_: SecurityException) {
+                PreviewFolder(LibraryView(LibraryStatus.DENIED, null, null))
             } catch (_: Exception) {
                 PreviewFolder(LibraryView(LibraryStatus.UNAVAILABLE, null, null))
             }
             if (gate.accept(ticket)) {
                 activeTicket = null
                 cancellation = null
-                snapshot = result.takeIf { it.uri == null || it.hasGrant(contentResolver) }
-                    ?: PreviewFolder(LibraryView(LibraryStatus.DENIED, null, null))
+                run = null
+                snapshot = when {
+                    root != uri || !hasPreviewReadGrant(contentResolver, uri) ->
+                        PreviewFolder(LibraryView(LibraryStatus.DENIED, null, null))
+                    result.uri != null && result.uri != uri ->
+                        PreviewFolder(LibraryView(LibraryStatus.CONFLICT, null, null))
+                    else -> result
+                }
                 loading = false
             }
         }
@@ -339,7 +385,15 @@ class PreviewActivity : ComponentActivity() {
                             reportAspect: ((Double) -> Unit)? = null) {
         key(folder, id, edge) {
             val (loaded, image) = produceState<Pair<Boolean, android.graphics.Bitmap?>>(false to null) {
-                value = true to withContext(PhotoDecodeDispatcher) { folder.decode(contentResolver, id, edge) }
+                val decoded = withContext(PhotoDecodeDispatcher) { folder.decode(contentResolver, id, edge) }
+                if (snapshot !== folder) {
+                    decoded?.recycle()
+                } else if (!folder.hasGrant(contentResolver)) {
+                    decoded?.recycle()
+                    invalidateProjection(folder)
+                } else {
+                    value = true to decoded
+                }
             }.value
             val bitmap = image
             if (bitmap != null) {
