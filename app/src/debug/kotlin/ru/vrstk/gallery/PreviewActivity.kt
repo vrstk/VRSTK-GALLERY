@@ -19,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
@@ -145,14 +144,10 @@ class PreviewActivity : ComponentActivity() {
                         }
                         PhotoViewer(
                             state = opened, generation = revision, onOpen = ::move,
-                            onZoom = { if (current() && viewer.window == opened.window) viewer = ViewerReducer.zoom(viewer, it, revision) },
                             onSlideshow = { if (current() && viewer.window == opened.window) viewer = ViewerReducer.slideshow(viewer, it, revision) },
                             onBack = ::closeViewer,
-                            imageContent = { id, zoom ->
-                                FolderImage(rendered, id, 1600, Modifier.fillMaxSize().graphicsLayer {
-                                    scaleX = zoom.toFloat()
-                                    scaleY = zoom.toFloat()
-                                }, ContentScale.Fit)
+                            imageContent = { id, modifier, reportAspect ->
+                                FolderImage(rendered, id, 1600, modifier, ContentScale.Fit, reportAspect)
                             }
                         )
                     } else {
@@ -324,13 +319,17 @@ class PreviewActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun FolderImage(folder: PreviewFolder, id: AssetId, edge: Int, modifier: Modifier, scale: ContentScale) {
+    private fun FolderImage(folder: PreviewFolder, id: AssetId, edge: Int, modifier: Modifier, scale: ContentScale,
+                            reportAspect: ((Double) -> Unit)? = null) {
         key(folder, id, edge) {
             val (loaded, image) = produceState<Pair<Boolean, android.graphics.Bitmap?>>(false to null) {
                 value = true to withContext(PhotoDecodeDispatcher) { folder.decode(contentResolver, id, edge) }
             }.value
             val bitmap = image
             if (bitmap != null) {
+                LaunchedEffect(bitmap) {
+                    reportAspect?.invoke(bitmap.width.toDouble() / bitmap.height)
+                }
                 Image(bitmap.asImageBitmap(), folder.photos[id]?.entry?.name, modifier, contentScale = scale)
             } else {
                 Box(modifier, contentAlignment = Alignment.Center) {
