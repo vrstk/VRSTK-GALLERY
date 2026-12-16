@@ -53,6 +53,7 @@ class PreviewActivity : ComponentActivity() {
     private var shellState by mutableStateOf(ShellState(onboarding = false))
     private var thumbnailSize by mutableStateOf(ThumbnailSize.MEDIUM)
     private var galleryOrder by mutableStateOf(GalleryOrder.NAME_ASC)
+    private var showFilenames by mutableStateOf(false)
     private val folderPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != RESULT_OK) return@registerForActivityResult
         val uri = result.data?.data ?: return@registerForActivityResult
@@ -89,6 +90,7 @@ class PreviewActivity : ComponentActivity() {
         shellState = shellState.copy(theme = theme ?: ThemeMode.SYSTEM, layout = layout ?: GalleryLayout.GRID)
         thumbnailSize = ThumbnailSize.restore(preferences.getString("thumbnail-size", null))
         galleryOrder = GalleryOrder.restore(preferences.getString("gallery-order", null))
+        showFilenames = preferences.getBoolean("show-filenames", false)
         setContent {
             val shellSaveableState = rememberSaveableStateHolder()
             VrstkTheme(shellState.theme) {
@@ -215,6 +217,14 @@ class PreviewActivity : ComponentActivity() {
                                     FolderImage(rendered, photo.id, thumbnailSize.gridEdge, modifier, ContentScale.Crop)
                                 },
                                 thumbnailSize = thumbnailSize,
+                                showFilenames = showFilenames,
+                                onShowFilenames = { visible ->
+                                    if (snapshot === rendered && viewer.window == null &&
+                                        shellState.shared == SharedScreen.SETTINGS && shellState.overlay == null) {
+                                        showFilenames = visible
+                                        preferences.edit().putBoolean("show-filenames", visible).apply()
+                                    }
+                                },
                                 galleryOrder = order,
                                 fileFacts = fileFacts,
                                 onGalleryOrder = { value ->
