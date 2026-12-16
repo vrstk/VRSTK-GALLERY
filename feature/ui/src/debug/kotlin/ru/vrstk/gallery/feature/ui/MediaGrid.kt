@@ -37,7 +37,8 @@ fun MediaGrid(
     bottomPadding: Dp = 3.dp,
     aspectRatios: Map<AssetId, Double>? = null,
     fitThumbnail: (@Composable (PublicMedia, Modifier) -> Unit)? = null,
-    thumbnailSize: ThumbnailSize = ThumbnailSize.MEDIUM
+    thumbnailSize: ThumbnailSize = ThumbnailSize.MEDIUM,
+    showFilenames: Boolean = false
 ) {
     val padding = PaddingValues(start = 3.dp, end = 3.dp, top = 3.dp, bottom = bottomPadding)
     val tile = RoundedCornerShape(4.dp)
@@ -57,10 +58,13 @@ fun MediaGrid(
                     Row(horizontalArrangement = Arrangement.spacedBy(with(density) { gap.toDp() })) {
                         row.widths.forEachIndexed { index, cellWidth ->
                             val photo = items[row.first + index]
-                            Box(Modifier.size(with(density) { cellWidth.toDp() }, with(density) { row.height.toDp() })
-                                .clip(tile).background(MaterialTheme.colorScheme.surfaceVariant)
-                                .openPhoto(photo, onSelect), contentAlignment = Alignment.Center) {
-                                fitThumbnail(photo, Modifier.fillMaxSize())
+                            Column(Modifier.width(with(density) { cellWidth.toDp() }).openPhoto(photo, onSelect)) {
+                                Box(Modifier.fillMaxWidth().height(with(density) { row.height.toDp() })
+                                    .clip(tile).background(MaterialTheme.colorScheme.surfaceVariant),
+                                    contentAlignment = Alignment.Center) {
+                                    fitThumbnail(photo, Modifier.fillMaxSize())
+                                }
+                                if (showFilenames) TileFilename(photo)
                             }
                         }
                     }
@@ -75,14 +79,16 @@ fun MediaGrid(
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             items(items, key = { it.id.value }) { photo ->
-                Box(
-                    Modifier.fillMaxWidth().aspectRatio(1f).clip(tile)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .openPhoto(photo, onSelect),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (thumbnail == null) GalleryIcon(R.drawable.vrstk_gallery, photo.title)
-                    else thumbnail(photo, Modifier.fillMaxSize())
+                Column(Modifier.fillMaxWidth().openPhoto(photo, onSelect)) {
+                    Box(
+                        Modifier.fillMaxWidth().aspectRatio(1f).clip(tile)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (thumbnail == null) GalleryIcon(R.drawable.vrstk_gallery, photo.title)
+                        else thumbnail(photo, Modifier.fillMaxSize())
+                    }
+                    if (showFilenames) TileFilename(photo)
                 }
             }
         }
@@ -102,6 +108,12 @@ fun MediaGrid(
             }
         }
     }
+}
+
+@Composable
+private fun TileFilename(photo: PublicMedia) {
+    Text(photo.title, Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 private fun Modifier.openPhoto(photo: PublicMedia, onSelect: ((AssetId) -> Unit)?): Modifier =
