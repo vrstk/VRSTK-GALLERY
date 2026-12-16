@@ -39,7 +39,9 @@ fun GalleryShell(
     message: String? = null,
     hasSelectedFolder: Boolean = false,
     aspectRatios: Map<AssetId, Double>? = null,
-    fitThumbnail: (@Composable (PublicMedia, Modifier) -> Unit)? = null
+    fitThumbnail: (@Composable (PublicMedia, Modifier) -> Unit)? = null,
+    thumbnailSize: ThumbnailSize = ThumbnailSize.MEDIUM,
+    onThumbnailSize: ((ThumbnailSize) -> Unit)? = null
 ) {
     require((controlledState == null) == (onShellAction == null))
     var localState by remember { mutableStateOf(ShellPreferencesCodec.restore(initialPreferences)) }
@@ -155,6 +157,14 @@ fun GalleryShell(
                                         SettingChoice(layout.label(), state.layout == layout) { dispatch(ShellAction.SetLayout(layout)) }
                                     }
                                 }
+                                if (onThumbnailSize != null) {
+                                    Text("Размер миниатюр", style = MaterialTheme.typography.titleLarge)
+                                    Column(Modifier.selectableGroup()) {
+                                        ThumbnailSize.entries.forEach { size ->
+                                            SettingChoice(size.label(), thumbnailSize == size) { onThumbnailSize(size) }
+                                        }
+                                    }
+                                }
                             }
                             SharedScreen.DOWNLOADS -> Text("Локальная галерея не создаёт загрузок.")
                             SharedScreen.ABOUT -> {
@@ -206,7 +216,8 @@ fun GalleryShell(
                                     }
                                     MediaGrid(media, state.layout, Modifier.weight(1f), select, thumbnail,
                                         bottomPadding = if (canAdd) 80.dp else 3.dp,
-                                        aspectRatios = aspectRatios, fitThumbnail = fitThumbnail)
+                                        aspectRatios = aspectRatios, fitThumbnail = fitThumbnail,
+                                        thumbnailSize = thumbnailSize)
                                 } else if (!loading && onChooseFolder != null && libraryView.status in
                                     listOf(LibraryStatus.NOT_LOADED, LibraryStatus.DENIED, LibraryStatus.UNAVAILABLE)) {
                                     TextButton(onClick = onChooseFolder, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Выбрать папку") }
@@ -348,6 +359,11 @@ private fun SharedScreen.title() = when (this) {
     SharedScreen.ABOUT -> "О приложении"
 }
 
+private fun ThumbnailSize.label() = when (this) {
+    ThumbnailSize.SMALL -> "Мелкие"
+    ThumbnailSize.MEDIUM -> "Средние"
+    ThumbnailSize.LARGE -> "Крупные"
+}
 private fun GalleryLayout.label() = when (this) {
     GalleryLayout.GRID -> "Сетка"
     GalleryLayout.LIST -> "Список"
