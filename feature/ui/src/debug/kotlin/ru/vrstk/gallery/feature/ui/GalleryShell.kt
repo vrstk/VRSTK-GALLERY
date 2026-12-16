@@ -44,7 +44,9 @@ fun GalleryShell(
     onThumbnailSize: ((ThumbnailSize) -> Unit)? = null,
     galleryOrder: GalleryOrder = GalleryOrder.NAME_ASC,
     fileFacts: Map<AssetId, GalleryFileFacts> = emptyMap(),
-    onGalleryOrder: ((GalleryOrder) -> Unit)? = null
+    onGalleryOrder: ((GalleryOrder) -> Unit)? = null,
+    showFilenames: Boolean = false,
+    onShowFilenames: ((Boolean) -> Unit)? = null
 ) {
     require((controlledState == null) == (onShellAction == null))
     var localState by remember { mutableStateOf(ShellPreferencesCodec.restore(initialPreferences)) }
@@ -162,6 +164,13 @@ fun GalleryShell(
                                         SettingChoice(layout.label(), state.layout == layout) { dispatch(ShellAction.SetLayout(layout)) }
                                     }
                                 }
+                                if (onShowFilenames != null) {
+                                    Text("Названия файлов", style = MaterialTheme.typography.titleLarge)
+                                    Column(Modifier.selectableGroup()) {
+                                        SettingChoice("Скрывать в сетке", !showFilenames) { onShowFilenames(false) }
+                                        SettingChoice("Показывать в сетке", showFilenames) { onShowFilenames(true) }
+                                    }
+                                }
                                 if (onThumbnailSize != null) {
                                     Text("Размер миниатюр", style = MaterialTheme.typography.titleLarge)
                                     Column(Modifier.selectableGroup()) {
@@ -173,7 +182,7 @@ fun GalleryShell(
                             }
                             SharedScreen.DOWNLOADS -> Text("Локальная галерея не создаёт загрузок.")
                             SharedScreen.ABOUT -> {
-                                Text("VRSTK GALLERY 0.1.1", style = MaterialTheme.typography.titleLarge)
+                                Text("VRSTK GALLERY 0.1.2", style = MaterialTheme.typography.titleLarge)
                                 Text("Developer Preview")
                                 Text("Приложение читает фотографии из выбранной локальной папки. В этой версии доступны галерея, поиск по именам и просмотр.")
                             }
@@ -203,7 +212,11 @@ fun GalleryShell(
                                         style = MaterialTheme.typography.labelLarge)
                                 }
                                 val status = when (libraryView.status) {
-                                    LibraryStatus.NOT_LOADED -> if (loading) "Читаю фотографии…" else "Выберите папку с фотографиями."
+                                    LibraryStatus.NOT_LOADED -> when {
+                                        loading -> "Читаю фотографии…"
+                                        hasSelectedFolder -> "Обновите список фотографий."
+                                        else -> "Выберите папку с фотографиями."
+                                    }
                                     LibraryStatus.READY -> if (media.isNullOrEmpty()) "В этой папке нет фотографий." else null
                                     LibraryStatus.PARTIAL -> "Показаны фотографии из доступной части папки."
                                     LibraryStatus.DENIED -> "Доступ к папке отозван. Выберите папку снова."
@@ -222,7 +235,7 @@ fun GalleryShell(
                                     MediaGrid(media, state.layout, Modifier.weight(1f), select, thumbnail,
                                         bottomPadding = if (canAdd) 80.dp else 3.dp,
                                         aspectRatios = aspectRatios, fitThumbnail = fitThumbnail,
-                                        thumbnailSize = thumbnailSize)
+                                        thumbnailSize = thumbnailSize, showFilenames = showFilenames)
                                 } else if (!loading && onChooseFolder != null && libraryView.status in
                                     listOf(LibraryStatus.NOT_LOADED, LibraryStatus.DENIED, LibraryStatus.UNAVAILABLE)) {
                                     TextButton(onClick = onChooseFolder, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Выбрать папку") }
