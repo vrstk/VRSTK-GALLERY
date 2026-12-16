@@ -52,6 +52,7 @@ class PreviewActivity : ComponentActivity() {
     private var viewer by mutableStateOf(ViewerState())
     private var shellState by mutableStateOf(ShellState(onboarding = false))
     private var thumbnailSize by mutableStateOf(ThumbnailSize.MEDIUM)
+    private var galleryOrder by mutableStateOf(GalleryOrder.NAME_ASC)
     private val folderPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != RESULT_OK) return@registerForActivityResult
         val uri = result.data?.data ?: return@registerForActivityResult
@@ -87,6 +88,7 @@ class PreviewActivity : ComponentActivity() {
         val layout = GalleryLayout.entries.firstOrNull { it.name == preferences.getString("gallery-layout", null) }
         shellState = shellState.copy(theme = theme ?: ThemeMode.SYSTEM, layout = layout ?: GalleryLayout.GRID)
         thumbnailSize = ThumbnailSize.restore(preferences.getString("thumbnail-size", null))
+        galleryOrder = GalleryOrder.restore(preferences.getString("gallery-order", null))
         setContent {
             val shellSaveableState = rememberSaveableStateHolder()
             VrstkTheme(shellState.theme) {
@@ -100,6 +102,12 @@ class PreviewActivity : ComponentActivity() {
                     val rendered = snapshot
                     val renderedView = rendered.view
                     val revision = renderedView.revision
+                    val order = galleryOrder
+                    val fileFacts = remember(rendered) {
+                        rendered.photos.mapValues { (_, row) ->
+                            GalleryFileFacts(row.entry.modifiedAtMillis, row.entry.sizeBytes)
+                        }
+                    }
                     var aspectRatios by remember(rendered) { mutableStateOf<Map<AssetId, Double>?>(null) }
                     LaunchedEffect(rendered, shellState.layout) {
                         if (shellState.layout == GalleryLayout.JUSTIFIED && revision != null &&
@@ -187,6 +195,14 @@ class PreviewActivity : ComponentActivity() {
                                     FolderImage(rendered, photo.id, thumbnailSize.gridEdge, modifier, ContentScale.Crop)
                                 },
                                 thumbnailSize = thumbnailSize,
+                                galleryOrder = order,
+                                fileFacts = fileFacts,
+                                onGalleryOrder = { value ->
+                                    if (snapshot === rendered && viewer.window == null) {
+                                        galleryOrder = value
+                                        preferences.edit().putString("gallery-order", value.name).apply()
+                                    }
+                                },
                                 onThumbnailSize = { size ->
                                     if (snapshot === rendered && viewer.window == null) {
                                         thumbnailSize = size
@@ -200,9 +216,9 @@ class PreviewActivity : ComponentActivity() {
                                 onSelectMedia = { id, expectedRevision, filter ->
                                     if (snapshot === rendered && revision == expectedRevision &&
                                         viewer.window == null && shellState.root == Root.GALLERY &&
-                                        shellState.filter == filter && shellState.shared == null && shellState.overlay == null &&
+                                        shellState.filter == filter && galleryOrder == order && shellState.shared == null && shellState.overlay == null &&
                                         rendered.hasGrant(contentResolver)) {
-                                        val ids = renderedView.library?.gallery(filter)?.map { it.id }.orEmpty()
+                                        val ids = order.arrange(renderedView.library?.gallery(filter).orEmpty(), fileFacts).map { it.id }
                                         val candidate = PreviewSelection(renderedView, expectedRevision, ids)
                                         val result = candidate.open(renderedView, revision, id)
                                         if (result.window != null) {
