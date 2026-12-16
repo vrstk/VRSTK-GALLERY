@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.room.Room
@@ -46,7 +47,7 @@ class PreviewActivity : ComponentActivity() {
     private var cancellation: CancellationSignal? = null
     private var root: Uri? = null
     private var snapshot by mutableStateOf(PreviewFolder())
-    private var status by mutableStateOf<String?>(null)
+    private var pickerMessage by mutableStateOf<String?>(null)
     private var loading by mutableStateOf(false)
     private var selection: PreviewSelection? = null
     private var viewer by mutableStateOf(ViewerState())
@@ -56,16 +57,21 @@ class PreviewActivity : ComponentActivity() {
     private var showFilenames by mutableStateOf(false)
     private val folderPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != RESULT_OK) return@registerForActivityResult
-        val uri = result.data?.data ?: return@registerForActivityResult
+        val uri = result.data?.data
+        if (uri == null) {
+            pickerMessage = folderSelectionError("Системный выбор не вернул папку.")
+            return@registerForActivityResult
+        }
         if (!isLocalFolder(uri)) {
-            status = folderSelectionError("Поддерживаются только папки во внутренней памяти и на SD-карте.")
+            pickerMessage = folderSelectionError("Поддерживаются только папки во внутренней памяти и на SD-карте.")
             return@registerForActivityResult
         }
         val granted = SafFolderPicker.persistReadGrant(contentResolver, result.resultCode, result.data)
         if (granted == null) {
-            status = folderSelectionError("Не удалось получить доступ к выбранной папке.")
+            pickerMessage = folderSelectionError("Не удалось получить доступ к выбранной папке.")
             return@registerForActivityResult
         }
+        pickerMessage = null
         val previous = root
         stopRefresh()
         snapshot = PreviewFolder()
@@ -189,7 +195,7 @@ class PreviewActivity : ComponentActivity() {
                                 libraryView = renderedView,
                                 folderName = rendered.name,
                                 loading = loading,
-                                message = status,
+                                message = pickerMessage,
                                 hasSelectedFolder = root != null,
                                 controlledState = shellState,
                                 onShellAction = { action ->
@@ -205,16 +211,20 @@ class PreviewActivity : ComponentActivity() {
                                     }
                                 },
                                 onChooseFolder = {
+                                    pickerMessage = null
                                     try {
                                         folderPicker.launch(SafFolderPicker.intent())
                                     } catch (_: android.content.ActivityNotFoundException) {
-                                        status = "Системный выбор папки недоступен"
+                                        pickerMessage = "Системный выбор папки недоступен"
                                     }
                                 },
                                 availableFilters = listOf(MediaFilter.ALL, MediaFilter.PHOTO),
-                                onRefresh = { refresh() },
+                                onRefresh = {
+                                    pickerMessage = null
+                                    refresh()
+                                },
                                 thumbnail = { photo, modifier ->
-                                    FolderImage(rendered, photo.id, thumbnailSize.gridEdge, modifier, ContentScale.Crop)
+                                    FolderThumbnail(rendered, photo.id, thumbnailSize.gridEdge, modifier, ContentScale.Crop)
                                 },
                                 thumbnailSize = thumbnailSize,
                                 showFilenames = showFilenames,
@@ -243,15 +253,14 @@ class PreviewActivity : ComponentActivity() {
                                 },
                                 aspectRatios = aspectRatios,
                                 fitThumbnail = { photo, modifier ->
-                                    FolderImage(rendered, photo.id, thumbnailSize.fitEdge, modifier, ContentScale.Fit)
+                                    FolderThumbnail(rendered, photo.id, thumbnailSize.fitEdge, modifier, ContentScale.Fit)
                                 },
-                                onSelectMedia = { id, expectedRevision, filter ->
+                                onSelectMedia = { id, expectedRevision, filter, orderedIds ->
                                     if (snapshot === rendered && revision == expectedRevision &&
                                         viewer.window == null && shellState.root == Root.GALLERY &&
                                         shellState.filter == filter && galleryOrder == order && shellState.shared == null && shellState.overlay == null &&
                                         rendered.hasGrant(contentResolver)) {
-                                        val ids = order.arrange(renderedView.library?.gallery(filter).orEmpty(), fileFacts).map { it.id }
-                                        val candidate = PreviewSelection(renderedView, expectedRevision, ids)
+                                        val candidate = PreviewSelection(renderedView, expectedRevision, orderedIds)
                                         val result = candidate.open(renderedView, revision, id)
                                         if (result.window != null) {
                                             selection = candidate
@@ -290,7 +299,6 @@ class PreviewActivity : ComponentActivity() {
         stopRefresh()
         closeViewer()
         snapshot = PreviewFolder(LibraryView(LibraryStatus.DENIED, null, null))
-        status = null
     }
 
     private fun stopRefresh() {
@@ -305,10 +313,7 @@ class PreviewActivity : ComponentActivity() {
 
     private fun refresh() {
         val uri = root
-        if (uri == null) {
-            status = null
-            return
-        }
+        if (uri == null) return
         // Do not open a database or query documents when the persisted read grant is gone.
         if (!hasPreviewReadGrant(contentResolver, uri)) {
             invalidateProjection(snapshot)
@@ -320,7 +325,6 @@ class PreviewActivity : ComponentActivity() {
         cancellation = signal
         closeViewer()
         snapshot = PreviewFolder()
-        status = null
         loading = true
         run = lifecycleScope.launch {
             val result = try {
@@ -387,6 +391,17 @@ class PreviewActivity : ComponentActivity() {
             null
         } catch (_: IllegalArgumentException) {
             null
+        }
+    }
+
+    @Composable
+    private fun FolderThumbnail(folder: PreviewFolder, id: AssetId, edgeLimit: Int, modifier: Modifier,
+                                scale: ContentScale) {
+        var viewportEdge by remember { mutableIntStateOf(0) }
+        Box(modifier.onSizeChanged { viewportEdge = maxOf(it.width, it.height) }) {
+            if (viewportEdge > 0) {
+                FolderImage(folder, id, viewportEdge.coerceIn(32, edgeLimit), Modifier.matchParentSize(), scale)
+            }
         }
     }
 

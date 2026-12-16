@@ -1,5 +1,6 @@
 package ru.vrstk.gallery.core.domain
 
+import java.text.CollationKey
 import java.text.Collator
 import java.util.Locale
 import ru.vrstk.gallery.core.model.AssetId
@@ -17,8 +18,13 @@ enum class GalleryOrder {
 
     fun arrange(items: List<PublicMedia>, facts: Map<AssetId, GalleryFileFacts>): List<PublicMedia> {
         val collator = Collator.getInstance(Locale.forLanguageTag("ru"))
-        val names = Comparator<PublicMedia> { a, b -> collator.compare(a.title, b.title) }
-            .thenBy { it.title }
+        val nameKeys = mutableMapOf<String, CollationKey>()
+        fun nameKey(title: String) = nameKeys.getOrPut(title) { collator.getCollationKey(title) }
+        val nameComparator = when (this) {
+            NAME_ASC, NAME_DESC -> compareBy<PublicMedia> { nameKey(it.title) }
+            else -> Comparator<PublicMedia> { a, b -> collator.compare(a.title, b.title) }
+        }
+        val names = nameComparator.thenBy { it.title }
         val tie = names.thenBy { it.id.value }
         fun date(item: PublicMedia) = facts[item.id]?.modifiedAtMillis?.takeIf { it > 0 }
         fun size(item: PublicMedia) = facts[item.id]?.sizeBytes?.takeIf { it >= 0 }

@@ -92,9 +92,8 @@ fun PhotoViewer(
                                         viewport.width, viewport.height, aspect)
                                 }
                             }
-                            event.changes.forEach { change ->
-                                if (change.position != change.previousPosition) change.consume()
-                            }
+                            // Cancel the tap recognizer even when a second finger lands without moving.
+                            event.changes.forEach { it.consume() }
                         }
                     } while (event.changes.any { it.pressed })
                     if (!canceled && dragged && beganAtFit && !multiple &&

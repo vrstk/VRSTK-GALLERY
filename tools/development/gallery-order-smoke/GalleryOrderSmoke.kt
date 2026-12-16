@@ -1,5 +1,7 @@
 package ru.vrstk.gallery.smoke
 
+import java.text.Collator
+import java.util.Locale
 import ru.vrstk.gallery.core.domain.GalleryFileFacts
 import ru.vrstk.gallery.core.domain.GalleryOrder
 import ru.vrstk.gallery.core.model.*
@@ -38,5 +40,11 @@ fun main() {
         verify(result == order.arrange(large.shuffled(random), largeFacts))
         verify(order.arrange(items, emptyMap()).toSet() == items.toSet())
     }
+    val names = listOf("ё", "е", "Е", "е\u0308", "Ё", "Photo 12", "Photo 2", "東京", "Å", "A\u030a")
+    val mixed = (names + names).mapIndexed { index, name -> photo("mixed-$index", name) }.shuffled(random)
+    val collator = Collator.getInstance(Locale.forLanguageTag("ru"))
+    val byName = Comparator<PublicMedia> { a, b -> collator.compare(a.title, b.title) }.thenBy { it.title }
+    verify(GalleryOrder.NAME_ASC.arrange(mixed, emptyMap()) == mixed.sortedWith(byName.thenBy { it.id.value }))
+    verify(GalleryOrder.NAME_DESC.arrange(mixed, emptyMap()) == mixed.sortedWith(byName.reversed().thenBy { it.id.value }))
     println("GALLERY_ORDER_SMOKE_PASS: $checks checks")
 }

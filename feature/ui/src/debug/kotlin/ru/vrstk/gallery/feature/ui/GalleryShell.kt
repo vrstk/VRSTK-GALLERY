@@ -29,7 +29,7 @@ fun GalleryShell(
     onPreferencesChanged: (ShellPreferences) -> Unit = {},
     onChooseFolder: (() -> Unit)? = null,
     onRefresh: (() -> Unit)? = null,
-    onSelectMedia: ((AssetId, Long, MediaFilter) -> Unit)? = null,
+    onSelectMedia: ((AssetId, Long, MediaFilter, List<AssetId>) -> Unit)? = null,
     thumbnail: (@Composable (PublicMedia, Modifier) -> Unit)? = null,
     availableFilters: List<MediaFilter> = MediaFilter.entries,
     controlledState: ShellState? = null,
@@ -71,6 +71,7 @@ fun GalleryShell(
     val media = remember(library, state.filter, galleryOrder, fileFacts) {
         library?.gallery(state.filter)?.let { galleryOrder.arrange(it, fileFacts) }
     }
+    val orderedIds = remember(media) { media.orEmpty().map { it.id } }
     val rootScreen = sharedScreen == null && !state.onboarding
     val canAdd = rootScreen && onChooseFolder != null && state.root in listOf(Root.GALLERY, Root.FILES)
     val scrollState = rememberSaveableStateHolder()
@@ -227,7 +228,7 @@ fun GalleryShell(
                                 status?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) }
                                 if (media != null && media.isNotEmpty()) {
                                     val select: ((AssetId) -> Unit)? = if (onSelectMedia == null || revision == null) null
-                                    else { id -> onSelectMedia(id, revision, state.filter) }
+                                    else { id -> onSelectMedia(id, revision, state.filter, orderedIds) }
                                     if (state.layout == GalleryLayout.JUSTIFIED && aspectRatios == null && fitThumbnail != null) {
                                         Text("Определяю пропорции фотографий…", Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                             style = MaterialTheme.typography.labelLarge)
