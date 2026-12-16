@@ -52,6 +52,7 @@ class PreviewActivity : ComponentActivity() {
     private var selection: PreviewSelection? = null
     private var viewer by mutableStateOf(ViewerState())
     private var shellState by mutableStateOf(ShellState(onboarding = false))
+    private var thumbnailSize by mutableStateOf(ThumbnailSize.MEDIUM)
     private val folderPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != RESULT_OK) return@registerForActivityResult
         val uri = result.data?.data ?: return@registerForActivityResult
@@ -84,7 +85,9 @@ class PreviewActivity : ComponentActivity() {
         enableEdgeToEdge()
         root = preferences.getString("local-folder", null)?.let(Uri::parse)?.takeIf(::isLocalFolder)
         val theme = ThemeMode.values().firstOrNull { it.name == preferences.getString("theme", null) }
-        shellState = shellState.copy(theme = theme ?: ThemeMode.SYSTEM)
+        val layout = GalleryLayout.entries.firstOrNull { it.name == preferences.getString("gallery-layout", null) }
+        shellState = shellState.copy(theme = theme ?: ThemeMode.SYSTEM, layout = layout ?: GalleryLayout.GRID)
+        thumbnailSize = ThumbnailSize.restore(preferences.getString("thumbnail-size", null))
         setContent {
             val shellSaveableState = rememberSaveableStateHolder()
             VrstkTheme(shellState.theme) {
@@ -170,6 +173,9 @@ class PreviewActivity : ComponentActivity() {
                                         if (next.theme != shellState.theme) {
                                             preferences.edit().putString("theme", next.theme.name).apply()
                                         }
+                                        if (next.layout != shellState.layout) {
+                                            preferences.edit().putString("gallery-layout", next.layout.name).apply()
+                                        }
                                         shellState = next
                                     }
                                 },
@@ -183,11 +189,18 @@ class PreviewActivity : ComponentActivity() {
                                 availableFilters = listOf(MediaFilter.ALL, MediaFilter.PHOTO),
                                 onRefresh = { refresh() },
                                 thumbnail = { photo, modifier ->
-                                    FolderImage(rendered, photo.id, 256, modifier, ContentScale.Crop)
+                                    FolderImage(rendered, photo.id, thumbnailSize.gridEdge, modifier, ContentScale.Crop)
+                                },
+                                thumbnailSize = thumbnailSize,
+                                onThumbnailSize = { size ->
+                                    if (snapshot === rendered && viewer.window == null) {
+                                        thumbnailSize = size
+                                        preferences.edit().putString("thumbnail-size", size.name).apply()
+                                    }
                                 },
                                 aspectRatios = aspectRatios,
                                 fitThumbnail = { photo, modifier ->
-                                    FolderImage(rendered, photo.id, 512, modifier, ContentScale.Fit)
+                                    FolderImage(rendered, photo.id, thumbnailSize.fitEdge, modifier, ContentScale.Fit)
                                 },
                                 onSelectMedia = { id, expectedRevision, filter ->
                                     if (snapshot === rendered && revision == expectedRevision &&
