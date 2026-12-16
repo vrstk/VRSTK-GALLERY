@@ -41,7 +41,10 @@ fun GalleryShell(
     aspectRatios: Map<AssetId, Double>? = null,
     fitThumbnail: (@Composable (PublicMedia, Modifier) -> Unit)? = null,
     thumbnailSize: ThumbnailSize = ThumbnailSize.MEDIUM,
-    onThumbnailSize: ((ThumbnailSize) -> Unit)? = null
+    onThumbnailSize: ((ThumbnailSize) -> Unit)? = null,
+    galleryOrder: GalleryOrder = GalleryOrder.NAME_ASC,
+    fileFacts: Map<AssetId, GalleryFileFacts> = emptyMap(),
+    onGalleryOrder: ((GalleryOrder) -> Unit)? = null
 ) {
     require((controlledState == null) == (onShellAction == null))
     var localState by remember { mutableStateOf(ShellPreferencesCodec.restore(initialPreferences)) }
@@ -63,7 +66,9 @@ fun GalleryShell(
         libraryView.status == LibraryStatus.READY || libraryView.status == LibraryStatus.PARTIAL
     }
     val revision = libraryView.revision
-    val media = remember(library, state.filter) { library?.gallery(state.filter) }
+    val media = remember(library, state.filter, galleryOrder, fileFacts) {
+        library?.gallery(state.filter)?.let { galleryOrder.arrange(it, fileFacts) }
+    }
     val rootScreen = sharedScreen == null && !state.onboarding
     val canAdd = rootScreen && onChooseFolder != null && state.root in listOf(Root.GALLERY, Root.FILES)
     val scrollState = rememberSaveableStateHolder()
@@ -89,7 +94,7 @@ fun GalleryShell(
                                     GalleryIconButton(R.drawable.vrstk_refresh, "Обновить папку", enabled = !loading, onClick = onRefresh)
                                 }
                                 if (state.root == Root.GALLERY) {
-                                    GalleryIconButton(R.drawable.vrstk_layout, "Вид галереи") { dispatch(ShellAction.OpenOverlay(ShellOverlay.SORT)) }
+                                    GalleryIconButton(R.drawable.vrstk_layout, "Вид и сортировка галереи") { dispatch(ShellAction.OpenOverlay(ShellOverlay.SORT)) }
                                 }
                                 GalleryIconButton(R.drawable.vrstk_menu, "Меню") { dispatch(ShellAction.OpenOverlay(ShellOverlay.MENU)) }
                             }
@@ -311,6 +316,19 @@ fun GalleryShell(
                                     }
                                 }
                             }
+                            if (onGalleryOrder != null) {
+                                Text("Сортировка", style = MaterialTheme.typography.titleLarge)
+                                Column(Modifier.selectableGroup()) {
+                                    GalleryOrder.entries.forEach { order ->
+                                        SettingChoice(order.label(), order == galleryOrder) {
+                                            onGalleryOrder(order)
+                                            dispatch(ShellAction.Back)
+                                        }
+                                    }
+                                }
+                                Text("Дата изменения файла, не дата съёмки. Неизвестные значения — в конце.",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                     TextButton(onClick = { dispatch(ShellAction.Back) }) { Text("Закрыть") }
@@ -357,6 +375,15 @@ private fun SharedScreen.title() = when (this) {
     SharedScreen.SETTINGS -> "Настройки"
     SharedScreen.DOWNLOADS -> "Загрузки"
     SharedScreen.ABOUT -> "О приложении"
+}
+
+private fun GalleryOrder.label() = when (this) {
+    GalleryOrder.NAME_ASC -> "Имя: А → Я"
+    GalleryOrder.NAME_DESC -> "Имя: Я → А"
+    GalleryOrder.MODIFIED_NEWEST -> "Изменение: сначала новые"
+    GalleryOrder.MODIFIED_OLDEST -> "Изменение: сначала старые"
+    GalleryOrder.SIZE_LARGEST -> "Размер: сначала большие"
+    GalleryOrder.SIZE_SMALLEST -> "Размер: сначала маленькие"
 }
 
 private fun ThumbnailSize.label() = when (this) {
