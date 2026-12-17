@@ -1,7 +1,6 @@
 package ru.vrstk.gallery
 
 import android.content.ContentResolver
-import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -51,16 +50,16 @@ internal class PreviewFolder(
           catch (_: java.io.IOException) { null }
     }
 
-    fun decode(resolver: ContentResolver, id: AssetId, edge: Int): Bitmap? {
-        val root = uri ?: return null
-        val row = photos[id] ?: return null
-        val revision = view.revision ?: return null
+    fun decode(resolver: ContentResolver, id: AssetId, edge: Int): ThumbnailResult {
+        val root = uri ?: return ThumbnailResult.Denied
+        val row = photos[id] ?: return ThumbnailResult.Unavailable
+        val revision = view.revision ?: return ThumbnailResult.Denied
         val request = ThumbnailRequest(row.locationId, 1, revision, edge)
         val result = BoundedThumbnailDecoder().decode(request, { it == request && hasGrant(resolver) }) {
             val document = DocumentsContract.buildDocumentUriUsingTree(root, row.entry.id.value)
             ImageDecoder.createSource(resolver, document)
         }
-        return (result as? ThumbnailResult.Ready)?.bitmap
+        return result
     }
 }
 
