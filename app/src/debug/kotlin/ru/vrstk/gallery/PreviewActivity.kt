@@ -33,6 +33,11 @@ import ru.vrstk.gallery.core.database.RoomPublicIndexStore
 import ru.vrstk.gallery.core.designsystem.VrstkTheme
 import ru.vrstk.gallery.core.domain.*
 import ru.vrstk.gallery.core.model.*
+import ru.vrstk.gallery.core.media.ThumbnailResult
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import ru.vrstk.gallery.core.storage.SafFolderPicker
 import ru.vrstk.gallery.core.storage.SafReadOnlyTree
 import ru.vrstk.gallery.feature.ui.GalleryShell
@@ -183,7 +188,7 @@ class PreviewActivity : ComponentActivity() {
                             onSlideshow = { if (current() && viewer.window == opened.window) viewer = ViewerReducer.slideshow(viewer, it, revision) },
                             onBack = ::closeViewer,
                             imageContent = { id, modifier, reportAspect ->
-                                FolderImage(rendered, id, 1600, modifier, ContentScale.Fit, reportAspect)
+                                FolderImage(rendered, id, 1600, Modifier.fillMaxSize(), ContentScale.Fit, reportAspect, modifier)
                             }
                         )
                     } else {
@@ -407,29 +412,48 @@ class PreviewActivity : ComponentActivity() {
 
     @Composable
     private fun FolderImage(folder: PreviewFolder, id: AssetId, edge: Int, modifier: Modifier, scale: ContentScale,
-                            reportAspect: ((Double) -> Unit)? = null) {
+                            reportAspect: ((Double) -> Unit)? = null, imageModifier: Modifier = Modifier) {
         key(folder, id, edge) {
-            val (loaded, image) = produceState<Pair<Boolean, android.graphics.Bitmap?>>(false to null) {
+            var retry by remember { mutableIntStateOf(0) }
+            val result by produceState<ThumbnailResult?>(null, retry) {
+                value = null
                 val decoded = withContext(PhotoDecodeDispatcher) { folder.decode(contentResolver, id, edge) }
                 if (snapshot !== folder) {
-                    decoded?.recycle()
+                    (decoded as? ThumbnailResult.Ready)?.bitmap?.recycle()
                 } else if (!folder.hasGrant(contentResolver)) {
-                    decoded?.recycle()
+                    (decoded as? ThumbnailResult.Ready)?.bitmap?.recycle()
                     invalidateProjection(folder)
                 } else {
-                    value = true to decoded
+                    value = decoded
                 }
-            }.value
-            val bitmap = image
+            }
+            val bitmap = (result as? ThumbnailResult.Ready)?.bitmap
+            val isViewer = reportAspect != null
             if (bitmap != null) {
                 LaunchedEffect(bitmap) {
                     reportAspect?.invoke(bitmap.width.toDouble() / bitmap.height)
                 }
-                Image(bitmap.asImageBitmap(), folder.photos[id]?.entry?.name, modifier, contentScale = scale)
+                Image(bitmap.asImageBitmap(), folder.photos[id]?.entry?.name,
+                    modifier.then(imageModifier), contentScale = scale)
             } else {
-                Box(modifier, contentAlignment = Alignment.Center) {
-                    if (scale == ContentScale.Fit) Text(if (loaded) "Фотография недоступна" else "Загрузка фотографии…",
-                        color = androidx.compose.ui.graphics.Color(0xFFFAFAFA))
+                val description = when (result) {
+                    null -> "Загрузка фотографии…"
+                    ThumbnailResult.Denied -> "Нет доступа к фотографии"
+                    ThumbnailResult.Unsupported -> "Формат или размер не поддерживается"
+                    ThumbnailResult.Unavailable -> "Не удалось прочитать фотографию"
+                    is ThumbnailResult.Ready -> "Фотография недоступна"
+                }
+                Box(modifier.semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+                    if (result == null) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else if (isViewer) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(description, color = androidx.compose.ui.graphics.Color(0xFFFAFAFA))
+                            TextButton(onClick = { retry++ }) { Text("Повторить") }
+                        }
+                    } else {
+                        Text("!", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
