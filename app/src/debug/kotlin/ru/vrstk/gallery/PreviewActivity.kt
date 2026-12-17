@@ -34,6 +34,7 @@ import ru.vrstk.gallery.core.designsystem.VrstkTheme
 import ru.vrstk.gallery.core.domain.*
 import ru.vrstk.gallery.core.model.*
 import ru.vrstk.gallery.core.media.ThumbnailResult
+import ru.vrstk.gallery.core.media.DecodeFailure
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.semantics.contentDescription
@@ -427,7 +428,8 @@ class PreviewActivity : ComponentActivity() {
                     value = decoded
                 }
             }
-            val bitmap = (result as? ThumbnailResult.Ready)?.bitmap
+            val currentResult = result
+            val bitmap = (currentResult as? ThumbnailResult.Ready)?.bitmap
             val isViewer = reportAspect != null
             if (bitmap != null) {
                 LaunchedEffect(bitmap) {
@@ -436,11 +438,12 @@ class PreviewActivity : ComponentActivity() {
                 Image(bitmap.asImageBitmap(), folder.photos[id]?.entry?.name,
                     modifier.then(imageModifier), contentScale = scale)
             } else {
-                val description = when (result) {
+                val description = when (currentResult) {
                     null -> "Загрузка фотографии…"
                     ThumbnailResult.Denied -> "Нет доступа к фотографии"
                     ThumbnailResult.Unsupported -> "Формат или размер не поддерживается"
-                    ThumbnailResult.Unavailable -> "Не удалось прочитать фотографию"
+                    ThumbnailResult.Unavailable -> "Фотография отсутствует в текущей медиатеке"
+                    is ThumbnailResult.Failed -> "${currentResult.reason.label()} (${currentResult.reason.code})"
                     is ThumbnailResult.Ready -> "Фотография недоступна"
                 }
                 Box(modifier.semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
@@ -452,7 +455,9 @@ class PreviewActivity : ComponentActivity() {
                             TextButton(onClick = { retry++ }) { Text("Повторить") }
                         }
                     } else {
-                        Text("!", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text((currentResult as? ThumbnailResult.Failed)?.reason?.code ?: "!",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -474,3 +479,15 @@ private fun isLocalFolder(uri: Uri): Boolean =
         "com.android.providers.downloads.documents",
         "com.android.providers.media.documents"
     ) && DocumentsContract.isTreeUri(uri) && uri.pathSegments.size == 2
+
+private fun DecodeFailure.label(): String = when (this) {
+    DecodeFailure.NO_SOURCE -> "Источник фотографии отсутствует"
+    DecodeFailure.SOURCE_READ -> "Ошибка чтения файла"
+    DecodeFailure.INCOMPLETE -> "Файл содержит неполные данные"
+    DecodeFailure.MALFORMED -> "Некорректные данные изображения"
+    DecodeFailure.SOURCE_DIMENSIONS -> "Размер исходного изображения превышает предел или некорректен"
+    DecodeFailure.OUTPUT_DIMENSIONS -> "Размер результата декодирования превышает предел"
+    DecodeFailure.DECODER_ARGUMENT -> "Декодер отклонил параметры изображения"
+    DecodeFailure.OTHER_DECODE -> "Неизвестная ошибка декодирования"
+    DecodeFailure.PROVIDER_STATE -> "Хранилище временно недоступно"
+}
