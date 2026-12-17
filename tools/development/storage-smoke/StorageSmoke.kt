@@ -70,5 +70,24 @@ fun main() {
     val many = (1..10_000).map { entry("$it") }
     val large = ReadOnlyScanner(Fake(mapOf(root to DirectoryListing(many,ListingStatus.COMPLETE)))).scan(grant,root)
     verify(large.status == ScanStatus.COMPLETE && large.candidates.size == 10_000)
+    val hiddenDir = entry("hidden", mime = null, dir = true).copy(name = ".cache")
+    val trash = entry("trash").copy(name = ".trashed-123-IMG.jpg")
+    val hiddenPhoto = entry("hidden-photo").copy(name = ".private.jpg")
+    val visible = entry("visible").copy(name = "holiday.jpg")
+    val hiddenTree = Fake(mapOf(root to complete(hiddenDir, trash, hiddenPhoto, visible)))
+    val hiddenScan = ReadOnlyScanner(hiddenTree).scan(grant,root)
+    verify(hiddenScan.status == ScanStatus.COMPLETE)
+    verify(hiddenScan.inspected == 4 && hiddenTree.reads == 1)
+    verify(hiddenScan.candidates.map { it.entry } == listOf(visible))
+    val hiddenLimited = ReadOnlyScanner(hiddenTree, 2).scan(grant,root)
+    verify(hiddenLimited.status == ScanStatus.PARTIAL && hiddenLimited.inspected == 2)
+    verify(hiddenLimited.candidates.isEmpty())
+    for (count in listOf(1500, 5000, 10000)) {
+        val mixed = (1..count).map { i -> entry("mixed-$i").copy(name = if (i % 5 == 0) ".trashed-$i.jpg" else "image-$i.jpg") }
+        val scan = ReadOnlyScanner(Fake(mapOf(root to DirectoryListing(mixed, ListingStatus.COMPLETE)))).scan(grant, root)
+        verify(scan.status == ScanStatus.COMPLETE && scan.inspected == count)
+        verify(scan.candidates.size == count - count / 5)
+        verify(scan.candidates.none { it.entry.name.startsWith('.') })
+    }
     println("STORAGE_SMOKE_PASS: $checks checks")
 }
