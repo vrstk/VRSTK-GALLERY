@@ -42,6 +42,9 @@ class ReadOnlyScanner(private val tree: ReadOnlyTree, private val maxEntries: In
                     partial = true
                     continue
                 }
+                // Hidden files and directories (including Android .trashed-* entries) are not gallery media.
+                // Count them against the scan budget; do not traverse hidden subtrees.
+                if (entry.name.startsWith('.')) continue
                 if (entry.directory) pending.add(entry.id)
                 else kind(entry.mime)?.let { media.add(IndexedCandidate(entry, it)) }
             }
