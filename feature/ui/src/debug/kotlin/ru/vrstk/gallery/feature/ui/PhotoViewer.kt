@@ -51,6 +51,7 @@ fun PhotoViewer(
     var aspect by remember(window) { mutableStateOf<Double?>(null) }
     val bounded = transform.bounded(viewport.width, viewport.height, aspect)
     fun setScale(target: Float, anchor: Offset = Offset(viewport.width / 2f, viewport.height / 2f)) {
+        if (aspect == null) return
         transform = transform.change(target.coerceIn(1f, 4f) / transform.scale, 0f, 0f,
             anchor.x - viewport.width / 2f, anchor.y - viewport.height / 2f,
             viewport.width, viewport.height, aspect)
@@ -84,7 +85,7 @@ fun PhotoViewer(
                             dragged = true
                         }
                         if (dragged) {
-                            if (multiple || !beganAtFit) {
+                            if (aspect != null && (multiple || !beganAtFit)) {
                                 val anchor = event.calculateCentroid(useCurrent = false)
                                 if (anchor != Offset.Unspecified) {
                                     transform = transform.change(zoom, pan.x, pan.y,
@@ -140,12 +141,12 @@ fun PhotoViewer(
                     if (maxWidth >= 336.dp) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                             NavigationControls(window, safe, onOpen, onSlideshow)
-                            ZoomControls(bounded.scale) { setScale(it) }
+                            ZoomControls(bounded.scale, aspect != null) { setScale(it) }
                         }
                     } else {
                         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                             Row { NavigationControls(window, safe, onOpen, onSlideshow) }
-                            Row { ZoomControls(bounded.scale) { setScale(it) } }
+                            Row { ZoomControls(bounded.scale, aspect != null) { setScale(it) } }
                         }
                     }
                 }
@@ -175,8 +176,8 @@ private fun NavigationControls(
 }
 
 @Composable
-private fun ZoomControls(zoom: Float, onZoom: (Float) -> Unit) {
-    GalleryIconButton(R.drawable.vrstk_minus, "Уменьшить масштаб", zoom > 1f) { onZoom((zoom - 1f).coerceAtLeast(1f)) }
-    GalleryIconButton(R.drawable.vrstk_plus, "Увеличить масштаб", zoom < 4f) { onZoom((zoom + 1f).coerceAtMost(4f)) }
-    GalleryIconButton(R.drawable.vrstk_reset, "Сбросить масштаб", zoom > 1f) { onZoom(1f) }
+private fun ZoomControls(zoom: Float, ready: Boolean, onZoom: (Float) -> Unit) {
+    GalleryIconButton(R.drawable.vrstk_minus, "Уменьшить масштаб", ready && zoom > 1f) { onZoom((zoom - 1f).coerceAtLeast(1f)) }
+    GalleryIconButton(R.drawable.vrstk_plus, "Увеличить масштаб", ready && zoom < 4f) { onZoom((zoom + 1f).coerceAtMost(4f)) }
+    GalleryIconButton(R.drawable.vrstk_reset, "Сбросить масштаб", ready && zoom > 1f) { onZoom(1f) }
 }
