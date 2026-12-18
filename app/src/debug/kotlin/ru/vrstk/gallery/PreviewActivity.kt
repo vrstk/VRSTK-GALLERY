@@ -397,9 +397,16 @@ class PreviewActivity : ComponentActivity() {
                 { it.kind == MediaKind.PHOTO }, { AssetId(UUID.randomUUID().toString()) to LocationId(UUID.randomUUID().toString()) })
             return try {
                 val view = session.refresh(System.currentTimeMillis()) { signal.isCanceled }
-                val photos = store.load(grant)?.rows.orEmpty().filter {
-                    it.kind == MediaKind.PHOTO && it.availability == Availability.AVAILABLE
-                }.associateBy { it.assetId }
+                // The decode map must be a subset of the current authorized projection.
+                val visibleIds = view.library?.gallery(MediaFilter.PHOTO).orEmpty().mapTo(hashSetOf()) { it.id }
+                val photos = if (view.revision != null && tree.isCurrent(grant)) {
+                    store.load(grant)?.takeIf { it.sequence == view.revision }?.rows.orEmpty().filter {
+                        it.assetId in visibleIds && it.kind == MediaKind.PHOTO && it.availability == Availability.AVAILABLE
+                    }.associateBy { it.assetId }
+                } else emptyMap()
+                if (photos.keys != visibleIds) {
+                    return PreviewFolder(LibraryView(LibraryStatus.CONFLICT, null, null))
+                }
                 val name = if (tree.isCurrent(grant)) readFolderName(uri, signal) else null
                 PreviewFolder(view, uri, photos, name)
             } finally { session.close() }
