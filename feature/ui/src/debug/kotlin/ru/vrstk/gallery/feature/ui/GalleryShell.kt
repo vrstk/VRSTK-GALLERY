@@ -6,6 +6,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -153,37 +155,42 @@ fun GalleryShell(
                     ) {
                         when (sharedScreen) {
                             SharedScreen.SETTINGS -> {
-                                Text("Оформление", style = MaterialTheme.typography.titleLarge)
-                                Column(Modifier.selectableGroup()) {
-                                    ThemeMode.entries.forEach { mode ->
-                                        SettingChoice(mode.label(), state.theme == mode) { dispatch(ShellAction.SetTheme(mode)) }
-                                    }
+                                Text("Оформление", style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface)
+                                SettingPicker("Тема приложения", state.theme, ThemeMode.entries, { it.label() }) {
+                                    dispatch(ShellAction.SetTheme(it))
                                 }
-                                Text("Вид галереи", style = MaterialTheme.typography.titleLarge)
-                                Column(Modifier.selectableGroup()) {
-                                    availableLayouts.forEach { layout ->
-                                        SettingChoice(layout.label(), state.layout == layout) { dispatch(ShellAction.SetLayout(layout)) }
-                                    }
-                                }
-                                if (onShowFilenames != null) {
-                                    Text("Названия файлов", style = MaterialTheme.typography.titleLarge)
-                                    Column(Modifier.selectableGroup()) {
-                                        SettingChoice("Скрывать в сетке", !showFilenames) { onShowFilenames(false) }
-                                        SettingChoice("Показывать в сетке", showFilenames) { onShowFilenames(true) }
-                                    }
+                                HorizontalDivider()
+                                Text("Галерея", style = MaterialTheme.typography.titleMedium)
+                                SettingPicker("Вид галереи", state.layout, availableLayouts, { it.label() }) {
+                                    dispatch(ShellAction.SetLayout(it))
                                 }
                                 if (onThumbnailSize != null) {
-                                    Text("Размер миниатюр", style = MaterialTheme.typography.titleLarge)
-                                    Column(Modifier.selectableGroup()) {
-                                        ThumbnailSize.entries.forEach { size ->
-                                            SettingChoice(size.label(), thumbnailSize == size) { onThumbnailSize(size) }
+                                    SettingPicker("Размер миниатюр", thumbnailSize, ThumbnailSize.entries,
+                                        { it.label() }, onSelected = onThumbnailSize)
+                                }
+                                if (onGalleryOrder != null) {
+                                    SettingPicker("Сортировка", galleryOrder, GalleryOrder.entries,
+                                        { it.label() },
+                                        note = "Дата изменения файла, не дата съёмки. Неизвестные значения — в конце.",
+                                        onSelected = onGalleryOrder)
+                                }
+                                if (onShowFilenames != null) {
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                        .toggleable(value = showFilenames, role = Role.Switch,
+                                            onValueChange = onShowFilenames).padding(horizontal = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("Названия файлов", style = MaterialTheme.typography.bodyLarge)
+                                            Text("Под миниатюрами в сетке", style = MaterialTheme.typography.bodySmall)
                                         }
+                                        Switch(checked = showFilenames, onCheckedChange = null)
                                     }
                                 }
                             }
                             SharedScreen.DOWNLOADS -> Text("Локальная галерея не создаёт загрузок.")
                             SharedScreen.ABOUT -> {
-                                Text("VRSTK GALLERY 0.1.2", style = MaterialTheme.typography.titleLarge)
+                                Text("VRSTK GALLERY 0.1.3", style = MaterialTheme.typography.titleLarge)
                                 Text("Developer Preview")
                                 Text("Приложение читает фотографии из выбранной локальной папки. В этой версии доступны галерея, поиск по именам и просмотр.")
                             }
@@ -274,7 +281,7 @@ fun GalleryShell(
                                             items(results, key = { "media:" + it.id.value }) { photo ->
                                                 ListItem(leadingContent = thumbnail?.let { thumb ->
                                                     { thumb(photo, Modifier.size(48.dp)) }
-                                                }) { Text(photo.title) }
+                                                }) { Text(photo.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                                             }
                                         }
                                     }
@@ -361,6 +368,34 @@ internal fun GalleryIcon(resource: Int, description: String? = null) {
 internal fun GalleryIconButton(resource: Int, description: String, enabled: Boolean = true, onClick: () -> Unit) {
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
         GalleryIcon(resource, description)
+    }
+}
+
+@Composable
+private fun <T> SettingPicker(title: String, selected: T, options: List<T>, label: (T) -> String,
+                              note: String? = null, onSelected: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    ListItem(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .clickable(role = Role.Button) { open = true },
+        headlineContent = { Text(title) },
+        supportingContent = { Text(label(selected)) }
+    )
+    if (open) {
+        AlertDialog(onDismissRequest = { open = false },
+            title = { Text(title) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                    options.forEach { option ->
+                        SettingChoice(label(option), option == selected) {
+                            open = false
+                            onSelected(option)
+                        }
+                    }
+                    note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("Закрыть") } })
     }
 }
 
