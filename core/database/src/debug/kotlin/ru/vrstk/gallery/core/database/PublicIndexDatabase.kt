@@ -41,6 +41,36 @@ abstract class PublicIndexDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun registerRoot(root: IndexRootEntity)
 
+    // Idempotent only for the same externally verified binding; never reset sequence.
+    @Transaction
+    open suspend fun ensureRoot(grant: ReadGrant): Boolean {
+        val existing = root(grant.root.value)
+        if (existing != null) return existing.generation == grant.generation
+        registerRoot(IndexRootEntity(grant.root.value, grant.generation, 0))
+        return true
+    }
+
+    @Query("DELETE FROM index_locations WHERE rootId = :root")
+    protected abstract suspend fun deleteRootLocations(root: String): Int
+
+    @Query("DELETE FROM index_assets WHERE NOT EXISTS (SELECT 1 FROM index_locations l WHERE l.assetId = index_assets.assetId)")
+    protected abstract suspend fun deleteOrphanAssets(): Int
+
+    @Query("DELETE FROM index_roots WHERE rootId = :root AND generation = :generation")
+    protected abstract suspend fun deleteRoot(root: String, generation: Long): Int
+
+    // Explicit metadata removal only, never touches the selected storage provider or files.
+    // Caller must fence/cancel old workers before invocation; never reuse forgotten root IDs.
+    @Transaction
+    open suspend fun forgetRoot(grant: ReadGrant): Boolean {
+        val existing = root(grant.root.value) ?: return true
+        if (existing.generation != grant.generation) return false
+        deleteRootLocations(existing.rootId)
+        deleteOrphanAssets()
+        check(deleteRoot(existing.rootId, existing.generation) == 1)
+        return true
+    }
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     protected abstract suspend fun insertAsset(asset: IndexAssetEntity)
 
