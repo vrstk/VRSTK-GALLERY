@@ -89,5 +89,33 @@ fun main() {
         verify(scan.candidates.size == count - count / 5)
         verify(scan.candidates.none { it.entry.name.startsWith('.') })
     }
+    val nd = checkNotNull(normal.diagnostics)
+    verify(nd.accounted == normal.inspected)
+    verify(nd.photos == 1 && nd.gifs == 1 && nd.videos == 1 && nd.directories == 1)
+    verify(nd.unsupportedMime == 1 && nd.unknownMime == 0)
+    val hd = checkNotNull(hiddenScan.diagnostics)
+    verify(hd.accounted == 4 && hd.photos == 1)
+    verify(hd.trashedFiles == 1 && hd.hiddenFiles == 1 && hd.hiddenDirectories == 1)
+    verify(hiddenLimited.diagnostics?.budgetReached == true)
+    verify(hiddenLimited.diagnostics?.partialListings == 1)
+    verify(exact.diagnostics?.budgetReached == false)
+    verify(pending.diagnostics?.budgetReached == true)
+    verify(duplicate.diagnostics?.invalidEntries == 1)
+    verify(unknown.diagnostics?.unknownMime == 1)
+    verify(partial.diagnostics?.partialListings == 1 && partial.diagnostics?.budgetReached == false)
+    verify(ReadOnlyScanner(denied).scan(grant,root).diagnostics == null)
+    verify(ReadOnlyScanner(fake()).scan(grant,root) { true }.diagnostics == null)
+    // An entire hidden subtree is skipped, not counted as inspected descendants.
+    val nestedHidden = Fake(mapOf(root to complete(hiddenDir, visible),
+        hiddenDir.id to DirectoryListing(List(816) { entry("nested-$it", hiddenDir.id) }, ListingStatus.COMPLETE)))
+    val skipped = ReadOnlyScanner(nestedHidden).scan(grant,root)
+    verify(nestedHidden.reads == 1 && skipped.inspected == 2 && skipped.candidates.size == 1)
+    verify(skipped.diagnostics?.hiddenDirectories == 1 && skipped.diagnostics?.accounted == 2)
+    for (count in listOf(1500, 5000, 10000)) {
+        val mixed = (1..count).map { i -> entry("diagnostic-$i").copy(name = if (i % 5 == 0) ".trashed-$i.jpg" else "image-$i.jpg") }
+        val scan = ReadOnlyScanner(Fake(mapOf(root to DirectoryListing(mixed, ListingStatus.COMPLETE)))).scan(grant, root)
+        val d = checkNotNull(scan.diagnostics)
+        verify(d.accounted == count && d.trashedFiles == count / 5 && d.photos == count - count / 5)
+    }
     println("STORAGE_SMOKE_PASS: $checks checks")
 }
