@@ -13,4 +13,15 @@ enum class ListingStatus { COMPLETE, PARTIAL, DENIED, UNAVAILABLE }
 data class DirectoryListing(val entries: List<StorageEntry>, val status: ListingStatus)
 enum class ScanStatus { COMPLETE, PARTIAL, DENIED, CANCELED, UNAVAILABLE }
 data class IndexedCandidate(val entry: StorageEntry, val kind: MediaKind)
-data class ScanResult(val status: ScanStatus, val candidates: List<IndexedCandidate>, val inspected: Int)
+// Mutually exclusive counters for inspected entries only; hidden descendants are not enumerated.
+data class ScanDiagnostics(
+    val photos: Int, val gifs: Int, val videos: Int, val directories: Int,
+    val trashedFiles: Int, val hiddenFiles: Int, val hiddenDirectories: Int,
+    val unknownMime: Int, val unsupportedMime: Int, val invalidEntries: Int,
+    val partialListings: Int, val budgetReached: Boolean, val entryLimit: Int
+) {
+    val accounted: Int get() = photos + gifs + videos + directories + trashedFiles +
+        hiddenFiles + hiddenDirectories + unknownMime + unsupportedMime + invalidEntries
+}
+data class ScanResult(val status: ScanStatus, val candidates: List<IndexedCandidate>, val inspected: Int,
+                      val diagnostics: ScanDiagnostics? = null)
