@@ -73,7 +73,10 @@ class LibrarySession(
             if (!authorized()) return fail(LibraryStatus.DENIED)
             if (canceled()) return fail(LibraryStatus.CANCELED)
             if (!committed) return fail(LibraryStatus.CONFLICT)
-            index = update.next
+            // Keep historical rows in the store, never in the current projection.
+            // PARTIAL is not evidence that an unvisited document is still visible.
+            val observed = scan.candidates.mapTo(hashSetOf()) { it.entry.id }
+            index = update.next.copy(rows = update.next.rows.filter { it.entry.id in observed })
             diagnostics = scan.diagnostics
             status = if (scan.status == ScanStatus.PARTIAL) LibraryStatus.PARTIAL else LibraryStatus.READY
             return view()
