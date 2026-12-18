@@ -13,8 +13,8 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         applicationId = "ru.vrstk.gallery"
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
     }
     buildTypes {
         debug {
