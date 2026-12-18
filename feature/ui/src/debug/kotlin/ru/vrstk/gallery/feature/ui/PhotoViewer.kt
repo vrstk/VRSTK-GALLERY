@@ -49,6 +49,7 @@ fun PhotoViewer(
     var transform by remember(window) { mutableStateOf(ViewerTransform()) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     var aspect by remember(window) { mutableStateOf<Double?>(null) }
+    val zoomReady = aspect != null
     val bounded = transform.bounded(viewport.width, viewport.height, aspect)
     fun setScale(target: Float, anchor: Offset = Offset(viewport.width / 2f, viewport.height / 2f)) {
         if (aspect == null) return
@@ -105,12 +106,12 @@ fun PhotoViewer(
                 }
             }
             val toggleControls = if (window == null) Modifier else Modifier
-                .pointerInput(window) {
+                .pointerInput(window, zoomReady) {
                     detectTapGestures(
                         onTap = { controlsVisible = !controlsVisible },
-                        onDoubleTap = { point ->
+                        onDoubleTap = if (zoomReady) { point ->
                             latestSetScale.value(if (transform.scale > 1f) 1f else 2f, point)
-                        }
+                        } else null
                     )
                 }
                 .semantics {
@@ -141,12 +142,12 @@ fun PhotoViewer(
                     if (maxWidth >= 336.dp) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                             NavigationControls(window, safe, onOpen, onSlideshow)
-                            ZoomControls(bounded.scale, aspect != null) { setScale(it) }
+                            ZoomControls(bounded.scale, zoomReady) { setScale(it) }
                         }
                     } else {
                         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                             Row { NavigationControls(window, safe, onOpen, onSlideshow) }
-                            Row { ZoomControls(bounded.scale, aspect != null) { setScale(it) } }
+                            Row { ZoomControls(bounded.scale, zoomReady) { setScale(it) } }
                         }
                     }
                 }

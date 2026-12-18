@@ -21,10 +21,11 @@ fun main() {
     fun entry(id: String, name: String, mime: String) = StorageEntry(DocumentId(id),root,name,mime,false)
     val photo = entry("a","Фото.jpg","image/jpeg")
     val video = entry("b","Видео.mp4","video/mp4")
+    val trash = entry("trash", ".trashed-123-Фото.jpg", "image/jpeg")
     val gif = entry("c","Цветы.gif","image/gif")
     class Tree : ReadOnlyTree {
         var current = true
-        var listing = DirectoryListing(listOf(photo,video,gif), ListingStatus.COMPLETE)
+        var listing = DirectoryListing(listOf(photo,video,gif,trash), ListingStatus.COMPLETE)
         override fun isCurrent(grant: ReadGrant) = current
         override fun children(grant: ReadGrant, parent: DocumentId, limit: Int) = listing
     }
@@ -50,9 +51,12 @@ fun main() {
     verify(first.library!!.gallery().size == 3)
     verify(first.library!!.gallery(MediaFilter.GIF).single().title == gif.name)
     verify(first.library!!.search("фото").single().title == photo.name)
+    verify(first.library!!.search(".trashed").isEmpty())
+    verify(store.data.rows.none { it.entry.id == trash.id })
     val firstId = first.library!!.gallery(MediaFilter.PHOTO).single().id
     val window = s.viewer(firstId,1)!!
     verify(window.current == firstId && window.previous == null && window.next != null)
+    verify(s.viewer(firstId, 1, MediaFilter.PHOTO)?.next == null)
     blocked.add(photo.id)
     verify(s.view().library!!.gallery().size == 2)
     verify(s.viewer(firstId,1) == null)

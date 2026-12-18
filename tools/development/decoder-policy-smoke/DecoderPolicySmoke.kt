@@ -26,9 +26,16 @@ fun main() {
     verify(decoder.decode(request,{ ++checks < 4 }) { ImageDecoder.Source(400,200) } == ThumbnailResult.Denied)
     verify(ImageDecoder.last!!.recycled)
     val ready = decode(ImageDecoder.Source(400,200)) as ThumbnailResult.Ready
-    verify(ready.bitmap.width == 256 && ready.bitmap.height == 128 && !ready.bitmap.recycled)
+    verify(ready.bitmap.width == 256 && ready.bitmap.height == 128 && !ready.bitmap.recycled && ready.sourceAspect == 2.0)
     val small = decode(ImageDecoder.Source(32,16)) as ThumbnailResult.Ready
     verify(small.bitmap.width == 32 && small.bitmap.height == 16)
+    val portrait = decode(ImageDecoder.Source(101, 403)) as ThumbnailResult.Ready
+    verify(portrait.sourceAspect == 101.0 / 403 && portrait.bitmap.height == 256)
+    var active = true
+    verify(decoder.decode(request, { active }) {
+        active = false
+        throw java.io.IOException()
+    } == ThumbnailResult.Denied)
     verify(DecodeFailure.entries.map{it.code}.distinct().size == 9)
     println("DECODER_POLICY_SMOKE_PASS: $n assertions (JVM doubles, not Android)")
 }

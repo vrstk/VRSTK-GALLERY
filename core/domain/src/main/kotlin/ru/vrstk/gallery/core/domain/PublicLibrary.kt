@@ -26,13 +26,24 @@ class PublicLibrary(assets: List<MediaAsset>, albums: List<MediaAlbum>, allowedA
         return media.filter { filter == MediaFilter.ALL || filter.name == it.kind.name }.sortedWith(order)
     }
 
+    private val searchableMedia by lazy {
+        gallery().map { item -> item to (listOf(key(item.title)) + item.tags.map(::key)) }
+    }
+
     fun albums(): List<PublicAlbum> = containers.map { it.copy(members = it.members.toList()) }
     fun search(query: String): List<PublicMedia> {
         val q = key(query.trim())
         if (q.isEmpty()) return emptyList()
-        fun keys(item: PublicMedia) = listOf(key(item.title)) + item.tags.map(::key)
-        return gallery().filter { item -> keys(item).any { q in it } }
-            .sortedByDescending { item -> keys(item).any { it == q } }
+        val exact = mutableListOf<PublicMedia>()
+        val partial = mutableListOf<PublicMedia>()
+        for ((item, keys) in searchableMedia) {
+            when {
+                q in keys -> exact.add(item)
+                keys.any { q in it } -> partial.add(item)
+            }
+        }
+        exact.addAll(partial)
+        return exact
     }
     fun searchAlbums(query: String): List<PublicAlbum> {
         val q = key(query.trim())

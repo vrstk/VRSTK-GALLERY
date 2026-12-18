@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Alignment
@@ -99,7 +100,8 @@ class PreviewActivity : ComponentActivity() {
         root = preferences.getString("local-folder", null)?.let(Uri::parse)?.takeIf(::isLocalFolder)
         val theme = ThemeMode.values().firstOrNull { it.name == preferences.getString("theme", null) }
         val layout = GalleryLayout.entries.firstOrNull { it.name == preferences.getString("gallery-layout", null) }
-        shellState = shellState.copy(theme = theme ?: ThemeMode.SYSTEM, layout = layout ?: GalleryLayout.GRID)
+        shellState = shellState.copy(theme = theme ?: ThemeMode.SYSTEM, layout = layout ?: GalleryLayout.GRID,
+            shared = SharedScreen.SETTINGS.takeIf { savedInstanceState?.getBoolean("settings-open") == true })
         thumbnailSize = ThumbnailSize.restore(preferences.getString("thumbnail-size", null))
         galleryOrder = GalleryOrder.restore(preferences.getString("gallery-order", null))
         showFilenames = preferences.getBoolean("show-filenames", false)
@@ -193,6 +195,20 @@ class PreviewActivity : ComponentActivity() {
                             }
                         )
                     } else {
+                        fun openPhoto(id: AssetId, expectedRevision: Long, orderedIds: List<AssetId>) {
+                            if (snapshot !== rendered || revision != expectedRevision || viewer.window != null ||
+                                shellState.shared != null || shellState.overlay != null) return
+                            if (!rendered.hasGrant(contentResolver)) {
+                                invalidateProjection(rendered)
+                                return
+                            }
+                            val candidate = PreviewSelection(renderedView, expectedRevision, orderedIds)
+                            val result = candidate.open(renderedView, revision, id)
+                            if (result.window != null) {
+                                selection = candidate
+                                viewer = result
+                            }
+                        }
                         BackHandler(enabled = shellState.overlay != null || shellState.shared != null) {
                             shellState = ShellReducer.reduce(shellState, ShellAction.Back)
                         }
@@ -264,16 +280,13 @@ class PreviewActivity : ComponentActivity() {
                                     FolderThumbnail(rendered, photo.id, thumbnailSize.fitEdge, modifier, ContentScale.Fit)
                                 },
                                 onSelectMedia = { id, expectedRevision, filter, orderedIds ->
-                                    if (snapshot === rendered && revision == expectedRevision &&
-                                        viewer.window == null && shellState.root == Root.GALLERY &&
-                                        shellState.filter == filter && galleryOrder == order && shellState.shared == null && shellState.overlay == null &&
-                                        rendered.hasGrant(contentResolver)) {
-                                        val candidate = PreviewSelection(renderedView, expectedRevision, orderedIds)
-                                        val result = candidate.open(renderedView, revision, id)
-                                        if (result.window != null) {
-                                            selection = candidate
-                                            viewer = result
-                                        }
+                                    if (shellState.root == Root.GALLERY && shellState.filter == filter && galleryOrder == order) {
+                                        openPhoto(id, expectedRevision, orderedIds)
+                                    }
+                                },
+                                onSelectSearchMedia = { id, expectedRevision, query, orderedIds ->
+                                    if (shellState.root == Root.SEARCH && shellState.searchQuery == query) {
+                                        openPhoto(id, expectedRevision, orderedIds)
                                     }
                                 }
                             )
@@ -282,6 +295,11 @@ class PreviewActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("settings-open", shellState.shared == SharedScreen.SETTINGS)
     }
 
     override fun onStart() {
@@ -420,7 +438,10 @@ class PreviewActivity : ComponentActivity() {
             var retry by remember { mutableIntStateOf(0) }
             val result by produceState<ThumbnailResult?>(null, retry) {
                 value = null
-                val decoded = withContext(PhotoDecodeDispatcher) { folder.decode(contentResolver, id, edge) }
+                val decoded = withContext(PhotoDecodeDispatcher) {
+                    val worker = currentCoroutineContext()
+                    folder.decode(contentResolver, id, edge) { worker.isActive }
+                }
                 if (snapshot !== folder) {
                     (decoded as? ThumbnailResult.Ready)?.bitmap?.recycle()
                 } else if (!folder.hasGrant(contentResolver)) {
@@ -443,7 +464,6 @@ class PreviewActivity : ComponentActivity() {
                 val description = when (currentResult) {
                     null -> "Загрузка фотографии…"
                     ThumbnailResult.Denied -> "Нет доступа к фотографии"
-                    ThumbnailResult.Unsupported -> "Формат или размер не поддерживается"
                     ThumbnailResult.Unavailable -> "Фотография отсутствует в текущей медиатеке"
                     is ThumbnailResult.Failed -> "${currentResult.reason.label()} (${currentResult.reason.code})"
                     is ThumbnailResult.Ready -> "Фотография недоступна"

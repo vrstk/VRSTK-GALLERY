@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -32,6 +33,7 @@ fun GalleryShell(
     onChooseFolder: (() -> Unit)? = null,
     onRefresh: (() -> Unit)? = null,
     onSelectMedia: ((AssetId, Long, MediaFilter, List<AssetId>) -> Unit)? = null,
+    onSelectSearchMedia: ((AssetId, Long, String, List<AssetId>) -> Unit)? = null,
     thumbnail: (@Composable (PublicMedia, Modifier) -> Unit)? = null,
     availableFilters: List<MediaFilter> = MediaFilter.entries,
     controlledState: ShellState? = null,
@@ -269,6 +271,7 @@ fun GalleryShell(
                                 )
                                 val query = state.searchQuery
                                 val results = remember(library, query) { if (query.isBlank()) emptyList() else library?.search(query).orEmpty() }
+                                val searchIds = remember(results) { results.map { it.id } }
                                 val albums = remember(library, query) { if (query.isBlank()) emptyList() else library?.searchAlbums(query).orEmpty() }
                                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp)) {
                                     when {
@@ -279,7 +282,11 @@ fun GalleryShell(
                                         else -> {
                                             items(albums, key = { "album:" + it.id.value }) { Text(it.title) }
                                             items(results, key = { "media:" + it.id.value }) { photo ->
-                                                ListItem(leadingContent = thumbnail?.let { thumb ->
+                                                val open = if (onSelectSearchMedia == null || revision == null) Modifier
+                                                else Modifier.clickable(role = Role.Button, onClickLabel = "Открыть фотографию") {
+                                                    onSelectSearchMedia(photo.id, revision, query, searchIds)
+                                                }
+                                                ListItem(modifier = open, leadingContent = thumbnail?.let { thumb ->
                                                     { thumb(photo, Modifier.size(48.dp)) }
                                                 }) { Text(photo.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                                             }
@@ -374,13 +381,12 @@ internal fun GalleryIconButton(resource: Int, description: String, enabled: Bool
 @Composable
 private fun <T> SettingPicker(title: String, selected: T, options: List<T>, label: (T) -> String,
                               note: String? = null, onSelected: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     ListItem(
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .clickable(role = Role.Button) { open = true },
-        headlineContent = { Text(title) },
         supportingContent = { Text(label(selected)) }
-    )
+    ) { Text(title) }
     if (open) {
         AlertDialog(onDismissRequest = { open = false },
             title = { Text(title) },
