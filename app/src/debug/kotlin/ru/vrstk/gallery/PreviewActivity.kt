@@ -245,14 +245,16 @@ class PreviewActivity : ComponentActivity() {
                                 fileFacts = fileFacts,
                                 onGalleryOrder = { value ->
                                     if (snapshot === rendered && viewer.window == null &&
-                                        shellState.root == Root.GALLERY && shellState.shared == null &&
-                                        shellState.overlay == ShellOverlay.SORT) {
+                                        ((shellState.root == Root.GALLERY && shellState.shared == null &&
+                                            shellState.overlay == ShellOverlay.SORT) ||
+                                         (shellState.shared == SharedScreen.SETTINGS && shellState.overlay == null))) {
                                         galleryOrder = value
                                         preferences.edit().putString("gallery-order", value.name).apply()
                                     }
                                 },
                                 onThumbnailSize = { size ->
-                                    if (snapshot === rendered && viewer.window == null) {
+                                    if (snapshot === rendered && viewer.window == null &&
+                                        shellState.shared == SharedScreen.SETTINGS && shellState.overlay == null) {
                                         thumbnailSize = size
                                         preferences.edit().putString("thumbnail-size", size.name).apply()
                                     }
