@@ -72,6 +72,8 @@ fun GalleryShell(
         libraryView.status == LibraryStatus.READY || libraryView.status == LibraryStatus.PARTIAL
     }
     val revision = libraryView.revision
+    val diagnostics = libraryView.diagnostics.takeIf { library != null && revision != null }
+    var showDiagnostics by remember(libraryView, state.root, sharedScreen) { mutableStateOf(false) }
     val media = remember(library, state.filter, galleryOrder, fileFacts) {
         library?.gallery(state.filter)?.let { galleryOrder.arrange(it, fileFacts) }
     }
@@ -218,8 +220,17 @@ fun GalleryShell(
                                     }
                                 }
                                 if (media != null) {
-                                    Text("Фото: ${media.size}", Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                        style = MaterialTheme.typography.labelLarge)
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Фото: ${media.size}", Modifier.weight(1f),
+                                            style = MaterialTheme.typography.labelLarge)
+                                        if (diagnostics != null) {
+                                            TextButton(onClick = { showDiagnostics = true }) { Text("Диагностика") }
+                                        }
+                                    }
+                                    if (showDiagnostics && diagnostics != null) {
+                                        ScanDiagnosticsDialog(diagnostics, media.size, libraryView.status) { showDiagnostics = false }
+                                    }
                                 }
                                 val status = when (libraryView.status) {
                                     LibraryStatus.NOT_LOADED -> when {
@@ -461,4 +472,46 @@ private fun MediaFilter.label() = when (this) {
     MediaFilter.PHOTO -> "Фото"
     MediaFilter.VIDEO -> "Видео"
     MediaFilter.GIF -> "GIF"
+}
+
+@Composable
+private fun ScanDiagnosticsDialog(d: ScanDiagnostics, shown: Int, status: LibraryStatus, close: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Диагностика медиатеки") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (status == LibraryStatus.READY) "Сканирование завершено" else "Сканирование неполное")
+                val rows = listOf(
+                    "Проверено элементов" to d.accounted,
+                    "Распознано фотографий" to d.photos,
+                    "Показано в текущем виде" to shown,
+                    "GIF" to d.gifs,
+                    "Видео" to d.videos,
+                    "Обычные папки" to d.directories,
+                    "Файлы корзины (.trashed-*)" to d.trashedFiles,
+                    "Другие скрытые файлы" to d.hiddenFiles,
+                    "Скрытые папки" to d.hiddenDirectories,
+                    "Неизвестный MIME-тип" to d.unknownMime,
+                    "Неподдерживаемый MIME-тип" to d.unsupportedMime,
+                    "Некорректные записи" to d.invalidEntries,
+                    "Неполные списки папок" to d.partialListings,
+                    "Лимит элементов" to d.entryLimit
+                )
+                rows.forEach { (label, count) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(count.toString(), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                if (d.budgetReached) Text("Достигнут предел сканирования.")
+                Text("Содержимое скрытых папок не проверяется и в счётчик не входит. MIME-тип не подтверждает возможность декодирования.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = close, colors = ButtonDefaults.textButtonColors(
+                contentColor = MaterialTheme.colorScheme.onSurface)) { Text("Закрыть") }
+        }
+    )
 }
