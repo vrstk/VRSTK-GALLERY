@@ -4,7 +4,8 @@ import java.util.concurrent.CancellationException
 import ru.vrstk.gallery.core.model.*
 
 enum class LibraryStatus { NOT_LOADED, READY, PARTIAL, DENIED, CANCELED, UNAVAILABLE, CONFLICT }
-data class LibraryView(val status: LibraryStatus, val revision: Long?, val library: PublicLibrary?)
+data class LibraryView(val status: LibraryStatus, val revision: Long?, val library: PublicLibrary?,
+                       val diagnostics: ScanDiagnostics? = null)
 
 // Single-worker, public-only coordinator for a verified root binding. The composition root
 // owns root registration, grant epochs, cancellation, and invalidation of already rendered UI.
@@ -22,6 +23,7 @@ class LibrarySession(
     private var index: RootIndex? = null
     private var status = LibraryStatus.NOT_LOADED
     private var closed = false
+    private var diagnostics: ScanDiagnostics? = null
 
     private fun authorized(): Boolean {
         if (closed) return false
@@ -30,10 +32,10 @@ class LibrarySession(
         return current
     }
 
-    fun close() { closed = true; index = null; status = LibraryStatus.DENIED }
+    fun close() { closed = true; index = null; diagnostics = null; status = LibraryStatus.DENIED }
     private fun fail(reason: LibraryStatus): LibraryView {
         if (reason == LibraryStatus.DENIED) close()
-        else { index = null; status = reason }
+        else { index = null; diagnostics = null; status = reason }
         return LibraryView(status, null, null)
     }
 
@@ -41,6 +43,7 @@ class LibrarySession(
         require(nowMillis >= 0)
         // A refresh must not expose the previous projection, even if an adapter throws.
         index = null
+        diagnostics = null
         status = LibraryStatus.NOT_LOADED
         try {
             if (!authorized()) return fail(LibraryStatus.DENIED)
@@ -71,6 +74,7 @@ class LibrarySession(
             if (canceled()) return fail(LibraryStatus.CANCELED)
             if (!committed) return fail(LibraryStatus.CONFLICT)
             index = update.next
+            diagnostics = scan.diagnostics
             status = if (scan.status == ScanStatus.PARTIAL) LibraryStatus.PARTIAL else LibraryStatus.READY
             return view()
         } catch (_: SecurityException) {
@@ -93,7 +97,7 @@ class LibrarySession(
         if (!authorized()) return fail(LibraryStatus.DENIED)
         val assets = rows.map { MediaAsset(it.assetId, it.entry.name, it.kind, PrivacyScope.PUBLIC, it.importedAtMillis) }
         val library = PublicLibrary(assets, emptyList(), assets.map { it.id }.toSet(), emptySet())
-        return LibraryView(status, snapshot.sequence, library)
+        return LibraryView(status, snapshot.sequence, library, diagnostics)
     }
 
     // Window belongs to the current index revision and authorized selection, not a file URI.
