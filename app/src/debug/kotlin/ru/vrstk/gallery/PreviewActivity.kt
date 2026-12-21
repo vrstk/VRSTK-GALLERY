@@ -138,10 +138,11 @@ class PreviewActivity : ComponentActivity() {
                         }
                     }
                     var aspectRatios by remember(rendered) { mutableStateOf<Map<AssetId, Double>?>(null) }
-                    LaunchedEffect(rendered, shellState.layout) {
+                    LaunchedEffect(rendered, shellState.layout, shellState.root, shellState.shared, viewer.window != null) {
                         if (shellState.layout == GalleryLayout.JUSTIFIED && revision != null &&
+                            shellState.root == Root.GALLERY && shellState.shared == null && viewer.window == null &&
                             rendered.photos.isNotEmpty() && aspectRatios == null) {
-                            val ratios = withContext(PhotoDecodeDispatcher) {
+                            val ratios = withContext(PhotoAspectDispatcher) {
                                 val worker = currentCoroutineContext()
                                 val values = mutableMapOf<AssetId, Double>()
                                 for (id in rendered.photos.keys) {
@@ -151,7 +152,8 @@ class PreviewActivity : ComponentActivity() {
                                 }
                                 values.toMap()
                             }
-                            if (snapshot === rendered && shellState.layout == GalleryLayout.JUSTIFIED) {
+                            if (snapshot === rendered && shellState.layout == GalleryLayout.JUSTIFIED &&
+                                shellState.root == Root.GALLERY && shellState.shared == null && viewer.window == null) {
                                 if (ratios != null && rendered.hasGrant(contentResolver)) {
                                     aspectRatios = ratios
                                 } else {
@@ -501,6 +503,10 @@ class PreviewActivity : ComponentActivity() {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 private val PhotoDecodeDispatcher = Dispatchers.IO.limitedParallelism(2)
+
+// A single background metadata worker, separate from visible image decodes.
+@OptIn(ExperimentalCoroutinesApi::class)
+private val PhotoAspectDispatcher = Dispatchers.IO.limitedParallelism(1)
 
 private fun isLocalFolder(uri: Uri): Boolean =
     uri.scheme == ContentResolver.SCHEME_CONTENT && uri.authority in setOf(
