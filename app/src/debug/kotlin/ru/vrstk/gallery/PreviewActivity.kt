@@ -26,10 +26,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
-import androidx.room.Room
 import kotlinx.coroutines.*
-import ru.vrstk.gallery.core.database.IndexRootEntity
-import ru.vrstk.gallery.core.database.PublicIndexDatabase
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import ru.vrstk.gallery.core.database.PersistentPublicIndex
 import ru.vrstk.gallery.core.database.RoomPublicIndexStore
 import ru.vrstk.gallery.core.designsystem.VrstkTheme
 import ru.vrstk.gallery.core.domain.*
@@ -53,6 +53,8 @@ class PreviewActivity : ComponentActivity() {
     private var activeTicket: PreviewRunGate.Ticket? = null
     private var cancellation: CancellationSignal? = null
     private var root: Uri? = null
+    private var pendingRoot: Uri? = null
+    private var operationLease: ProjectionWorkerFence.Lease? = null
     private var snapshotState by mutableStateOf(PreviewFolder())
     private var snapshot: PreviewFolder
         get() = snapshotState
@@ -87,25 +89,15 @@ class PreviewActivity : ComponentActivity() {
             return@registerForActivityResult
         }
         pickerMessage = null
-        val previous = root
         stopRefresh()
         snapshot = PreviewFolder()
-        root = granted
-        preferences.edit().putString("local-folder", granted.toString()).apply()
-        if (previous != null && previous != granted) {
-            try {
-                contentResolver.releasePersistableUriPermission(previous, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: SecurityException) {
-                // Android may already have revoked this grant.
-            }
-        }
+        pendingRoot = granted
         refresh()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        root = preferences.getString("local-folder", null)?.let(Uri::parse)?.takeIf(::isLocalFolder)
         val theme = ThemeMode.values().firstOrNull { it.name == preferences.getString("theme", null) }
         val layout = GalleryLayout.entries.firstOrNull { it.name == preferences.getString("gallery-layout", null) }
         shellState = shellState.copy(theme = theme ?: ThemeMode.SYSTEM, layout = layout ?: GalleryLayout.GRID,
@@ -341,12 +333,22 @@ class PreviewActivity : ComponentActivity() {
 
     private fun invalidateProjection(rendered: PreviewFolder) {
         if (snapshot !== rendered) return
+        val revoked = rendered.isCurrentProjection() &&
+            rendered.uri?.let { !hasPreviewReadGrant(contentResolver, it) } == true
         stopRefresh()
         closeViewer()
         snapshot = PreviewFolder(LibraryView(LibraryStatus.DENIED, null, null))
+        // Observed actual revocation must retire the old journal and index.
+        // Supersession by another activity is not a request to steal its lease.
+        if (revoked) {
+            previewObservedRevokedToken = rendered.uri.toString()
+            refresh()
+        }
     }
 
     private fun stopRefresh() {
+        operationLease?.let(PreviewProjectionFence::invalidate)
+        operationLease = null
         activeTicket?.let(gate::cancel)
         activeTicket = null
         loading = false
@@ -357,15 +359,12 @@ class PreviewActivity : ComponentActivity() {
     }
 
     private fun refresh() {
-        val uri = root
-        if (uri == null) return
-        // Do not open a database or query documents when the persisted read grant is gone.
-        if (!hasPreviewReadGrant(contentResolver, uri)) {
-            invalidateProjection(snapshot)
-            return
-        }
         val ticket = gate.begin() ?: return
+        val explicit = pendingRoot
+        val revokedToken = previewObservedRevokedToken
         val signal = CancellationSignal()
+        val lease = PreviewProjectionFence.begin()
+        operationLease = lease
         activeTicket = ticket
         cancellation = signal
         closeViewer()
@@ -373,7 +372,15 @@ class PreviewActivity : ComponentActivity() {
         loading = true
         run = lifecycleScope.launch {
             val result = try {
-                withContext(Dispatchers.IO) { readFolder(uri, signal) }
+                withContext(Dispatchers.IO) {
+                    PreviewIndexWorker.withLock {
+                        currentCoroutineContext().ensureActive()
+                        PreviewProjectionFence.drain()
+                        currentCoroutineContext().ensureActive()
+                        if (!lease.isCurrent() || signal.isCanceled) PreviewFolder()
+                        else readFolder(explicit, revokedToken, signal, lease)
+                    }
+                }
             } catch (e: CancellationException) {
                 if (gate.cancel(ticket)) {
                     activeTicket = null
@@ -392,42 +399,83 @@ class PreviewActivity : ComponentActivity() {
                 activeTicket = null
                 cancellation = null
                 run = null
-                snapshot = when {
-                    root != uri || !hasPreviewReadGrant(contentResolver, uri) ->
-                        PreviewFolder(LibraryView(LibraryStatus.DENIED, null, null))
-                    result.uri != null && result.uri != uri ->
-                        PreviewFolder(LibraryView(LibraryStatus.CONFLICT, null, null))
-                    else -> result
+                if (pendingRoot == explicit) pendingRoot = null
+                if (result.view.status !in setOf(LibraryStatus.CONFLICT, LibraryStatus.UNAVAILABLE, LibraryStatus.CANCELED) &&
+                    previewObservedRevokedToken == revokedToken) previewObservedRevokedToken = null
+                if (!lease.isCurrent() || (result.uri != null &&
+                    (result.view.status == LibraryStatus.DENIED || !hasPreviewReadGrant(contentResolver, result.uri)))) {
+                    result.close()
+                    root = null
+                    snapshot = PreviewFolder(LibraryView(LibraryStatus.DENIED, null, null))
+                    if (lease.isCurrent() && result.uri != null) {
+                        previewObservedRevokedToken = result.uri.toString()
+                        refresh()
+                    }
+                } else {
+                    root = result.uri
+                    snapshot = result
                 }
-                loading = false
-            }
+                loading = run != null
+            } else result.close()
         }
     }
 
-    private suspend fun readFolder(uri: Uri, signal: CancellationSignal): PreviewFolder {
-        val grant = ReadGrant(RootId(UUID.randomUUID().toString()), 1)
-        val tree = SafReadOnlyTree(contentResolver, uri, grant, { grant.takeUnless { signal.isCanceled } }, signal)
-        val database = Room.inMemoryDatabaseBuilder(applicationContext, PublicIndexDatabase::class.java).build()
+    private suspend fun readFolder(explicit: Uri?, revokedToken: String?, signal: CancellationSignal,
+                                   lease: ProjectionWorkerFence.Lease): PreviewFolder {
+        fun active() = lease.isCurrent() && !signal.isCanceled
+        fun failure(status: LibraryStatus) = PreviewFolder(LibraryView(status, null, null))
+        fun authorized(token: String): Boolean {
+            val uri = Uri.parse(token)
+            return isLocalFolder(uri) && hasPreviewReadGrant(contentResolver, uri)
+        }
+        if (!active()) return failure(LibraryStatus.CANCELED)
+        val journal = PreviewRootBindingStore(applicationContext)
+        val previous = journal.read()
+        val uninitialized = journal.isUninitialized()
+        val legacy = if (uninitialized) preferences.getString("local-folder", null) else null
+        // A private Room database contains only index metadata, never image bytes.
+        val database = PersistentPublicIndex.open(applicationContext)
         try {
             val dao = database.index()
-            dao.registerRoot(IndexRootEntity(grant.root.value, grant.generation, 0))
+            val resolver = RootSelectionCoordinator(journal, ::authorized, dao::forgetRoot) {
+                check(active())
+                RootId(UUID.randomUUID().toString())
+            }
+            val activation = resolver.resolve(uninitialized, legacy, explicit?.toString(), revokedToken)
+            if (activation !is RootActivation.Ready) return failure(LibraryStatus.CONFLICT)
+            if (!active()) return failure(LibraryStatus.CANCELED)
+            val binding = activation.binding ?: return failure(
+                if (previous is RootJournal.Active || legacy != null) LibraryStatus.DENIED else LibraryStatus.NOT_LOADED)
+            val uri = Uri.parse(binding.sourceToken)
+            val grant = binding.grant
+            if (!authorized(binding.sourceToken)) return PreviewFolder(LibraryView(LibraryStatus.DENIED, null, null), uri, lease = lease)
+            // Release only the known retired selection, never enumerate or release unrelated grants.
+            if (active() && explicit != null && previous is RootJournal.Active &&
+                previous.binding.sourceToken != binding.sourceToken && explicit == uri) {
+                try {
+                    contentResolver.releasePersistableUriPermission(Uri.parse(previous.binding.sourceToken),
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: SecurityException) { }
+                  catch (_: IllegalArgumentException) { }
+            }
+            if (!dao.ensureRoot(grant)) return failure(LibraryStatus.CONFLICT)
+            val tree = SafReadOnlyTree(contentResolver, uri, grant, { grant.takeIf { active() } }, signal)
             val store = RoomPublicIndexStore(dao)
             val session = LibrarySession(tree, grant, tree.rootDocument, store,
                 { it.kind == MediaKind.PHOTO }, { AssetId(UUID.randomUUID().toString()) to LocationId(UUID.randomUUID().toString()) })
             return try {
-                val view = session.refresh(System.currentTimeMillis()) { signal.isCanceled }
-                // The decode map must be a subset of the current authorized projection.
+                val view = session.refresh(System.currentTimeMillis()) { !active() }
                 val visibleIds = view.library?.gallery(MediaFilter.PHOTO).orEmpty().mapTo(hashSetOf()) { it.id }
                 val photos = if (view.revision != null && tree.isCurrent(grant)) {
                     store.load(grant)?.takeIf { it.sequence == view.revision }?.rows.orEmpty().filter {
                         it.assetId in visibleIds && it.kind == MediaKind.PHOTO && it.availability == Availability.AVAILABLE
                     }.associateBy { it.assetId }
                 } else emptyMap()
-                if (photos.keys != visibleIds) {
-                    return PreviewFolder(LibraryView(LibraryStatus.CONFLICT, null, null))
-                }
+                if (active() && !authorized(binding.sourceToken))
+                    return PreviewFolder(LibraryView(LibraryStatus.DENIED, null, null), uri, lease = lease)
+                if (photos.keys != visibleIds) return failure(LibraryStatus.CONFLICT)
                 val name = if (tree.isCurrent(grant)) readFolderName(uri, signal) else null
-                PreviewFolder(view, uri, photos, name)
+                PreviewFolder(view, uri, photos, name, lease)
             } finally { session.close() }
         } finally { database.close() }
     }
@@ -530,12 +578,20 @@ private val PhotoDecodeDispatcher = Dispatchers.IO.limitedParallelism(2)
 @OptIn(ExperimentalCoroutinesApi::class)
 private val PhotoAspectDispatcher = Dispatchers.IO.limitedParallelism(1)
 
+// Shared across activity recreation; root/index writes and scans never overlap.
+private val PreviewIndexWorker = Mutex()
+private val PreviewProjectionFence = ProjectionWorkerFence()
+// Main-thread-only pending observation, shared across activity recreation.
+// Not durable until the exclusive worker writes the retirement journal.
+private var previewObservedRevokedToken: String? = null
+
 private fun isLocalFolder(uri: Uri): Boolean =
     uri.scheme == ContentResolver.SCHEME_CONTENT && uri.authority in setOf(
         "com.android.externalstorage.documents",
         "com.android.providers.downloads.documents",
         "com.android.providers.media.documents"
-    ) && DocumentsContract.isTreeUri(uri) && uri.pathSegments.size == 2
+    ) && DocumentsContract.isTreeUri(uri) && uri.pathSegments.size == 2 &&
+    uri.pathSegments.first() == "tree" && uri.query == null && uri.fragment == null
 
 private fun DecodeFailure.label(): String = when (this) {
     DecodeFailure.NO_SOURCE -> "Источник фотографии отсутствует"

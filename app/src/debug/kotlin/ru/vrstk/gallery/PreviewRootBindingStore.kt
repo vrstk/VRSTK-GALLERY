@@ -79,6 +79,11 @@ internal class PreviewRootBindingStore(context: Context) : RootJournalStore {
         }
     }
 
+    // A persisted Empty record is distinct from a never-initialized journal.
+    fun isUninitialized(): Boolean = synchronized(lock) {
+        !writeFailed && !preferences.contains(KEY)
+    }
+
     override fun read(): RootJournal = synchronized(lock) { readLocked() }
 
     // Structural CAS under a process-wide lock. A commit returning false can

@@ -10,6 +10,7 @@ import ru.vrstk.gallery.core.domain.IndexRow
 import ru.vrstk.gallery.core.domain.LibraryStatus
 import ru.vrstk.gallery.core.domain.LibraryView
 import ru.vrstk.gallery.core.domain.ProjectionMemoryCache
+import ru.vrstk.gallery.core.domain.ProjectionWorkerFence
 import ru.vrstk.gallery.core.media.BoundedThumbnailDecoder
 import ru.vrstk.gallery.core.media.ThumbnailRequest
 import ru.vrstk.gallery.core.media.ThumbnailResult
@@ -19,7 +20,8 @@ internal class PreviewFolder(
     val view: LibraryView = LibraryView(LibraryStatus.NOT_LOADED, null, null),
     val uri: Uri? = null,
     val photos: Map<AssetId, IndexRow> = emptyMap(),
-    val name: String? = null
+    val name: String? = null,
+    private val lease: ProjectionWorkerFence.Lease = ProjectionWorkerFence().begin()
 ) {
     // Metadata only: no bitmap references. This cache belongs to this snapshot object.
     // The full scan cap remains 10,000 inspected entries.
@@ -39,7 +41,9 @@ internal class PreviewFolder(
     }
 
     fun hasGrant(resolver: ContentResolver): Boolean =
-        !closed && (uri?.let { hasPreviewReadGrant(resolver, it) } ?: false)
+        !closed && lease.isCurrent() && (uri?.let { hasPreviewReadGrant(resolver, it) } ?: false)
+
+    fun isCurrentProjection(): Boolean = !closed && lease.isCurrent()
 
     fun aspectRatio(resolver: ContentResolver, id: AssetId, active: () -> Boolean): Double? {
         if (view.revision == null || id !in photos || !active() || !hasGrant(resolver)) return null
@@ -75,7 +79,11 @@ internal class PreviewFolder(
     }
 
     fun decode(resolver: ContentResolver, id: AssetId, edge: Int, cacheThumbnail: Boolean = false,
-               active: () -> Boolean): ThumbnailResult {
+               active: () -> Boolean): ThumbnailResult =
+        lease.read<ThumbnailResult>(ThumbnailResult.Denied) { decodeWithinLease(resolver, id, edge, cacheThumbnail, active) }
+
+    private fun decodeWithinLease(resolver: ContentResolver, id: AssetId, edge: Int, cacheThumbnail: Boolean,
+                                  active: () -> Boolean): ThumbnailResult {
         val root = uri ?: return ThumbnailResult.Denied
         val row = photos[id] ?: return ThumbnailResult.Unavailable
         val revision = view.revision ?: return ThumbnailResult.Denied
