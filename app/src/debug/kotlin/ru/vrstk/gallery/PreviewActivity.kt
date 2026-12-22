@@ -53,7 +53,15 @@ class PreviewActivity : ComponentActivity() {
     private var activeTicket: PreviewRunGate.Ticket? = null
     private var cancellation: CancellationSignal? = null
     private var root: Uri? = null
-    private var snapshot by mutableStateOf(PreviewFolder())
+    private var snapshotState by mutableStateOf(PreviewFolder())
+    private var snapshot: PreviewFolder
+        get() = snapshotState
+        set(value) {
+            if (snapshotState !== value) {
+                snapshotState.close()
+                snapshotState = value
+            }
+        }
     private var pickerMessage by mutableStateOf<String?>(null)
     private var loading by mutableStateOf(false)
     private var selection: PreviewSelection? = null
@@ -137,29 +145,38 @@ class PreviewActivity : ComponentActivity() {
                             GalleryFileFacts(row.entry.modifiedAtMillis, row.entry.sizeBytes)
                         }
                     }
-                    var aspectRatios by remember(rendered) { mutableStateOf<Map<AssetId, Double>?>(null) }
-                    LaunchedEffect(rendered, shellState.layout, shellState.root, shellState.shared, viewer.window != null) {
+                    // Unknown ratios start with fit cells immediately. Publish small batches
+                    // in the actual gallery order; never delay the first grid for a full scan.
+                    var aspectRatios by remember(rendered) { mutableStateOf(emptyMap<AssetId, Double>()) }
+                    val attemptedAspects = remember(rendered) { mutableSetOf<AssetId>() }
+                    val aspectIds = remember(rendered, shellState.filter, order, fileFacts) {
+                        renderedView.library?.gallery(shellState.filter)?.let { order.arrange(it, fileFacts) }
+                            .orEmpty().map { it.id }
+                    }
+                    LaunchedEffect(rendered, shellState.layout, shellState.root, shellState.shared, viewer.window != null, aspectIds) {
                         if (shellState.layout == GalleryLayout.JUSTIFIED && revision != null &&
-                            shellState.root == Root.GALLERY && shellState.shared == null && viewer.window == null &&
-                            rendered.photos.isNotEmpty() && aspectRatios == null) {
-                            val ratios = withContext(PhotoAspectDispatcher) {
-                                val worker = currentCoroutineContext()
-                                val values = mutableMapOf<AssetId, Double>()
-                                for (id in rendered.photos.keys) {
-                                    worker.ensureActive()
-                                    if (!rendered.hasGrant(contentResolver)) return@withContext null
-                                    rendered.aspectRatio(contentResolver, id) { worker.isActive }?.let { values[id] = it }
+                            shellState.root == Root.GALLERY && shellState.shared == null && viewer.window == null) {
+                            for (batch in PreviewWorkPolicy.aspectBatches(aspectIds, attemptedAspects)) {
+                                val values = withContext(PhotoAspectDispatcher) {
+                                    val worker = currentCoroutineContext()
+                                    val found = mutableMapOf<AssetId, Double>()
+                                    for (id in batch) {
+                                        worker.ensureActive()
+                                        if (!rendered.hasGrant(contentResolver)) return@withContext null
+                                        rendered.aspectRatio(contentResolver, id) { worker.isActive }?.let { found[id] = it }
+                                    }
+                                    found.toMap()
                                 }
-                                values.toMap()
-                            }
-                            if (snapshot === rendered && shellState.layout == GalleryLayout.JUSTIFIED &&
-                                shellState.root == Root.GALLERY && shellState.shared == null && viewer.window == null) {
-                                if (ratios != null && rendered.hasGrant(contentResolver)) {
-                                    aspectRatios = ratios
-                                } else {
-                                    closeViewer()
-                                    snapshot = PreviewFolder(LibraryView(LibraryStatus.DENIED, null, null))
+                                if (snapshot !== rendered || shellState.layout != GalleryLayout.JUSTIFIED ||
+                                    shellState.root != Root.GALLERY || shellState.shared != null || viewer.window != null) break
+                                if (values == null || !rendered.hasGrant(contentResolver)) {
+                                    invalidateProjection(rendered)
+                                    break
                                 }
+                                aspectRatios = aspectRatios + values
+                                attemptedAspects.addAll(batch)
+                                // Give composition and visible decode work a chance between batches.
+                                delay(32)
                             }
                         }
                     }
@@ -435,26 +452,31 @@ class PreviewActivity : ComponentActivity() {
         var viewportEdge by remember { mutableIntStateOf(0) }
         Box(modifier.onSizeChanged { viewportEdge = maxOf(it.width, it.height) }) {
             if (viewportEdge > 0) {
-                FolderImage(folder, id, viewportEdge.coerceIn(32, edgeLimit), Modifier.matchParentSize(), scale)
+                // Round upward in small buckets to avoid cache fragmentation from minor row reflows.
+                val bucket = PreviewWorkPolicy.thumbnailEdge(viewportEdge, edgeLimit)
+                FolderImage(folder, id, bucket, Modifier.matchParentSize(), scale, cacheThumbnail = true)
             }
         }
     }
 
     @Composable
     private fun FolderImage(folder: PreviewFolder, id: AssetId, edge: Int, modifier: Modifier, scale: ContentScale,
-                            reportAspect: ((Double) -> Unit)? = null, imageModifier: Modifier = Modifier) {
-        key(folder, id, edge) {
+                            reportAspect: ((Double) -> Unit)? = null, imageModifier: Modifier = Modifier,
+                            cacheThumbnail: Boolean = false) {
+        key(folder, id, edge, cacheThumbnail) {
             var retry by remember { mutableIntStateOf(0) }
             val result by produceState<ThumbnailResult?>(null, retry) {
                 value = null
                 val decoded = withContext(PhotoDecodeDispatcher) {
                     val worker = currentCoroutineContext()
-                    folder.decode(contentResolver, id, edge) { worker.isActive }
+                    folder.decode(contentResolver, id, edge, cacheThumbnail) { worker.isActive }
                 }
                 if (snapshot !== folder) {
-                    (decoded as? ThumbnailResult.Ready)?.bitmap?.recycle()
+                    // A thumbnail may be shared by multiple renderers or retained by the cache.
+                    if (!cacheThumbnail) (decoded as? ThumbnailResult.Ready)?.bitmap?.recycle()
                 } else if (!folder.hasGrant(contentResolver)) {
-                    (decoded as? ThumbnailResult.Ready)?.bitmap?.recycle()
+                    // A thumbnail may be shared by multiple renderers or retained by the cache.
+                    if (!cacheThumbnail) (decoded as? ThumbnailResult.Ready)?.bitmap?.recycle()
                     invalidateProjection(folder)
                 } else {
                     value = decoded
