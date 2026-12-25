@@ -99,7 +99,9 @@ fun GalleryShell(
                         },
                         actions = {
                             if (rootScreen) {
-                                if (state.root == Root.GALLERY && hasSelectedFolder && onRefresh != null) {
+                                if (state.root == Root.GALLERY && onRefresh != null &&
+                                    (hasSelectedFolder || libraryView.status in setOf(LibraryStatus.CONFLICT,
+                                        LibraryStatus.UNAVAILABLE, LibraryStatus.CANCELED))) {
                                     GalleryIconButton(R.drawable.vrstk_refresh, "Обновить папку", enabled = !loading, onClick = onRefresh)
                                 }
                                 if (state.root == Root.GALLERY) {
@@ -258,7 +260,8 @@ fun GalleryShell(
                                         aspectRatios = aspectRatios, fitThumbnail = fitThumbnail,
                                         thumbnailSize = thumbnailSize, showFilenames = showFilenames)
                                 } else if (!loading && onChooseFolder != null && libraryView.status in
-                                    listOf(LibraryStatus.NOT_LOADED, LibraryStatus.DENIED, LibraryStatus.UNAVAILABLE)) {
+                                    listOf(LibraryStatus.NOT_LOADED, LibraryStatus.DENIED, LibraryStatus.UNAVAILABLE,
+                                        LibraryStatus.CONFLICT, LibraryStatus.CANCELED)) {
                                     TextButton(onClick = onChooseFolder, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Выбрать папку") }
                                 }
                             }
