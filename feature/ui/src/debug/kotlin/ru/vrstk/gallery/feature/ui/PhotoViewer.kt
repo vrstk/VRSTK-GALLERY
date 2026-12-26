@@ -1,21 +1,15 @@
 package ru.vrstk.gallery.feature.ui
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.*
+import kotlinx.coroutines.flow.collect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -24,13 +18,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
-import kotlin.math.abs
-import ru.vrstk.gallery.core.domain.ViewerTransform
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import ru.vrstk.gallery.core.domain.ViewerTransform
 import ru.vrstk.gallery.core.domain.ViewerReducer
 import ru.vrstk.gallery.core.domain.ViewerState
 import ru.vrstk.gallery.core.model.AssetId
@@ -39,6 +31,8 @@ import ru.vrstk.gallery.core.model.AssetId
 fun PhotoViewer(
     state: ViewerState,
     generation: Long,
+    position: Int,
+    pageCount: Int,
     onOpen: (AssetId) -> Unit,
     onSlideshow: (Boolean) -> Unit,
     onBack: () -> Unit,
@@ -46,107 +40,107 @@ fun PhotoViewer(
 ) {
     val safe = ViewerReducer.revalidate(state, generation)
     val window = safe.window
-    val latestOnOpen = rememberUpdatedState(onOpen)
     var controlsVisible by remember { mutableStateOf(true) }
-    val latestWindow = rememberUpdatedState(window)
-    // Dispose the entire gesture/image subtree when its window changes.
-    // Keep controls visibility outside this scope so swiping does not reveal controls.
-    key(window) {
-        var transform by remember { mutableStateOf(ViewerTransform()) }
-        var viewport by remember { mutableStateOf(IntSize.Zero) }
-        var aspect by remember { mutableStateOf<Double?>(null) }
-        val zoomReady = aspect != null
-        val bounded = transform.bounded(viewport.width, viewport.height, aspect)
-        fun setScale(target: Float, anchor: Offset = Offset(viewport.width / 2f, viewport.height / 2f)) {
-            if (aspect == null) return
-            transform = transform.change(target.coerceIn(1f, 4f) / transform.scale, 0f, 0f,
-                anchor.x - viewport.width / 2f, anchor.y - viewport.height / 2f,
-                viewport.width, viewport.height, aspect)
-        }
-        val latestSetScale = rememberUpdatedState<(Float, Offset) -> Unit> { target, anchor -> setScale(target, anchor) }
-        Surface(color = Color(0xFF09090B), contentColor = Color(0xFFFAFAFA)) {
+    Surface(color = Color(0xFF09090B), contentColor = Color(0xFFFAFAFA)) {
+        if (window == null || position !in 0 until pageCount) {
+            Column {
+                GalleryIconButton(R.drawable.vrstk_back, "Вернуться в галерею", onClick = onBack)
+                Text("Нет доступного изображения")
+            }
+        } else {
+            // Stable pager for the entire scoped selection. Only the three authorized
+            // slots may render; the pager never receives the full asset list.
+            val pager = rememberPagerState(initialPage = position, pageCount = { pageCount })
+            val latestOnOpen = rememberUpdatedState(onOpen)
+            val latestWindow = rememberUpdatedState(window)
+            var transform by remember(window.current) { mutableStateOf(ViewerTransform()) }
+            var viewport by remember(window.current) { mutableStateOf(IntSize.Zero) }
+            var aspect by remember(window.current) { mutableStateOf<Double?>(null) }
+            val zoomReady = aspect != null
+            val bounded = transform.bounded(viewport.width, viewport.height, aspect)
+            fun setScale(target: Float, anchor: Offset = Offset(viewport.width / 2f, viewport.height / 2f)) {
+                if (aspect == null) return
+                transform = transform.change(target.coerceIn(1f, 4f) / transform.scale, 0f, 0f,
+                    anchor.x - viewport.width / 2f, anchor.y - viewport.height / 2f,
+                    viewport.width, viewport.height, aspect)
+            }
+            val latestSetScale = rememberUpdatedState<(Float, Offset) -> Unit> { target, anchor -> setScale(target, anchor) }
+            val transformState = rememberTransformableState { zoom, pan, _ ->
+                if (aspect != null) {
+                    transform = transform.change(zoom, pan.x, pan.y, 0f, 0f,
+                        viewport.width, viewport.height, aspect)
+                }
+            }
+            // External navigation (buttons/slideshow) and settled gestures share
+            // the same validated neighbor transition. Restart on authorized position.
+            LaunchedEffect(pager, position, window) {
+                if (pager.currentPage != position) pager.scrollToPage(position)
+                snapshotFlow { pager.settledPage }.collect { page ->
+                    val target = when (page) {
+                        position - 1 -> latestWindow.value.previous
+                        position + 1 -> latestWindow.value.next
+                        else -> null
+                    }
+                    if (target != null) latestOnOpen.value(target)
+                    else if (page != position) pager.scrollToPage(position)
+                }
+            }
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
-                if (controlsVisible || window == null) {
+                if (controlsVisible) {
                     GalleryIconButton(R.drawable.vrstk_back, "Вернуться в галерею", onClick = onBack)
                 }
-                val gestures = if (window == null) Modifier else Modifier.pointerInput(window) {
-                    val threshold = 48.dp.toPx()
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        var total = Offset.Zero
-                        var dragged = false
-                        var multiple = false
-                        val gestureWindow = latestWindow.value
-                        val beganAtFit = transform.scale <= 1f
-                        var canceled = false
-                        do {
-                            // Claim drag movement before the tap recognizer sees the Main pass.
-                            // Otherwise its consumption can cancel navigation on later gestures.
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.changes.any { it.isConsumed && it.position != it.previousPosition }) {
-                                canceled = true
-                                break
-                            }
-                            if (event.changes.count { it.pressed } > 1) multiple = true
-                            val pan = event.calculatePan()
-                            val zoom = event.calculateZoom()
-                            total += pan
-                            if (!dragged && (multiple || total.getDistance() > viewConfiguration.touchSlop)) {
-                                dragged = true
-                            }
-                            if (dragged) {
-                                if (aspect != null && (multiple || !beganAtFit)) {
-                                    val anchor = event.calculateCentroid(useCurrent = false)
-                                    if (anchor != Offset.Unspecified) {
-                                        transform = transform.change(zoom, pan.x, pan.y,
-                                            anchor.x - viewport.width / 2f, anchor.y - viewport.height / 2f,
-                                            viewport.width, viewport.height, aspect)
+                HorizontalPager(
+                    state = pager,
+                    userScrollEnabled = bounded.scale <= 1f,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) { page ->
+                    val id = when (page) {
+                        position - 1 -> window.previous
+                        position -> window.current
+                        position + 1 -> window.next
+                        else -> null
+                    }
+                    val active = page == position
+                    Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
+                        if (id != null) {
+                            if (active) {
+                                Box(Modifier.fillMaxSize()
+                                    .onSizeChanged { size ->
+                                        viewport = size
+                                        transform = transform.bounded(size.width, size.height, aspect)
+                                    }
+                                    .transformable(transformState, canPan = { bounded.scale > 1f })
+                                    .pointerInput(id, zoomReady) {
+                                        detectTapGestures(
+                                            onTap = { controlsVisible = !controlsVisible },
+                                            onDoubleTap = if (zoomReady) { point ->
+                                                latestSetScale.value(if (transform.scale > 1f) 1f else 2f, point)
+                                            } else null
+                                        )
+                                    }
+                                    .semantics {
+                                        onClick(label = if (controlsVisible) "Скрыть управление" else "Показать управление") {
+                                            controlsVisible = !controlsVisible
+                                            true
+                                        }
+                                    }, contentAlignment = Alignment.Center) {
+                                    imageContent(id, Modifier.fillMaxSize().graphicsLayer {
+                                        scaleX = bounded.scale
+                                        scaleY = bounded.scale
+                                        translationX = bounded.x
+                                        translationY = bounded.y
+                                    }) { ratio ->
+                                        aspect = ratio
+                                        transform = transform.bounded(viewport.width, viewport.height, aspect)
                                     }
                                 }
-                                // Cancel the tap recognizer even when a second finger lands without moving.
-                                event.changes.forEach { it.consume() }
+                            } else {
+                                imageContent(id, Modifier.fillMaxSize()) { }
                             }
-                        } while (event.changes.any { it.pressed })
-                        if (!canceled && gestureWindow == latestWindow.value && dragged && beganAtFit && !multiple &&
-                            abs(total.x) > threshold && abs(total.x) > abs(total.y)) {
-                            if (total.x > 0) gestureWindow?.previous?.let(latestOnOpen.value)
-                            else gestureWindow?.next?.let(latestOnOpen.value)
                         }
                     }
                 }
-                val toggleControls = if (window == null) Modifier else Modifier
-                    .pointerInput(window, zoomReady) {
-                        detectTapGestures(
-                            onTap = { controlsVisible = !controlsVisible },
-                            onDoubleTap = if (zoomReady) { point ->
-                                latestSetScale.value(if (transform.scale > 1f) 1f else 2f, point)
-                            } else null
-                        )
-                    }
-                    .semantics {
-                        onClick(label = if (controlsVisible) "Скрыть управление" else "Показать управление") {
-                            controlsVisible = !controlsVisible
-                            true
-                        }
-                    }
-                Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()
-                    .onSizeChanged { size ->
-                        viewport = size
-                        transform = transform.bounded(size.width, size.height, aspect)
-                    }.then(gestures).then(toggleControls),
-                    contentAlignment = Alignment.Center) {
-                    if (window == null) Text("Нет доступного изображения")
-                    else imageContent(window.current, Modifier.fillMaxSize().graphicsLayer {
-                        scaleX = bounded.scale
-                        scaleY = bounded.scale
-                        translationX = bounded.x
-                        translationY = bounded.y
-                    }) { ratio ->
-                        aspect = ratio
-                        transform = transform.bounded(viewport.width, viewport.height, aspect)
-                    }
-                }
-                if (window != null && controlsVisible) {
+                if (controlsVisible) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         if (maxWidth >= 336.dp) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
