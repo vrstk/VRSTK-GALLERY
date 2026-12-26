@@ -190,7 +190,9 @@ class PreviewActivity : ComponentActivity() {
                             }
                         }
                         PhotoViewer(
-                            state = opened, generation = revision, onOpen = ::move,
+                            state = opened, generation = revision,
+                            position = active.position(opened.window.current), pageCount = active.pageCount,
+                            onOpen = ::move,
                             onSlideshow = { if (current() && viewer.window == opened.window) viewer = ViewerReducer.slideshow(viewer, it, revision) },
                             onBack = ::closeViewer,
                             imageContent = { id, modifier, reportAspect ->
