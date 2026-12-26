@@ -26,6 +26,24 @@ fun main() {
     verify(selection.move(middle, projection, 1, a).window?.current == a)
     verify(selection.move(middle, newProjection, 1, c).window == null)
     verify(selection.move(ViewerState(), projection, 1, b).window == null)
+    // Resolve neighbors from the current window on every step, in both directions.
+    var repeated = first
+    repeat(20) {
+        for (expected in listOf(b, c)) {
+            val neighbor = repeated.window?.next
+            verify(neighbor == expected)
+            repeated = selection.move(repeated, projection, 1, checkNotNull(neighbor))
+            verify(repeated.window?.current == expected)
+        }
+        verify(repeated.window?.next == null)
+        for (expected in listOf(b, a)) {
+            val neighbor = repeated.window?.previous
+            verify(neighbor == expected)
+            repeated = selection.move(repeated, projection, 1, checkNotNull(neighbor))
+            verify(repeated.window?.current == expected)
+        }
+        verify(repeated.window?.previous == null)
+    }
     val playing = ViewerReducer.slideshow(first, true, 1)
     val next = selection.move(playing, projection, 1, b)
     verify(next.slideshow)
