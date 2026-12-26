@@ -11,6 +11,9 @@ internal class PreviewSelection(private val projection: Any, private val revisio
     private val ordered = ids.toList()
     init { require(revision >= 0); require(ordered.distinct().size == ordered.size) }
 
+    val pageCount: Int get() = ordered.size
+    fun position(id: AssetId): Int = ordered.indexOf(id)
+
     fun open(currentProjection: Any, currentRevision: Long?, id: AssetId): ViewerState {
         if (projection !== currentProjection || revision != currentRevision) return ViewerState()
         val index = ordered.indexOf(id)
