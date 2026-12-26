@@ -49,6 +49,8 @@ fun PhotoViewer(
     var transform by remember(window) { mutableStateOf(ViewerTransform()) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     var aspect by remember(window) { mutableStateOf<Double?>(null) }
+    val latestWindow = rememberUpdatedState(window)
+    val latestTransform = rememberUpdatedState(transform)
     val zoomReady = aspect != null
     val bounded = transform.bounded(viewport.width, viewport.height, aspect)
     fun setScale(target: Float, anchor: Offset = Offset(viewport.width / 2f, viewport.height / 2f)) {
@@ -70,7 +72,8 @@ fun PhotoViewer(
                     var total = Offset.Zero
                     var dragged = false
                     var multiple = false
-                    val beganAtFit = transform.scale <= 1f
+                    val gestureWindow = latestWindow.value
+                    val beganAtFit = latestTransform.value.scale <= 1f
                     var canceled = false
                     do {
                         val event = awaitPointerEvent()
@@ -98,10 +101,10 @@ fun PhotoViewer(
                             event.changes.forEach { it.consume() }
                         }
                     } while (event.changes.any { it.pressed })
-                    if (!canceled && dragged && beganAtFit && !multiple &&
+                    if (!canceled && gestureWindow == latestWindow.value && dragged && beganAtFit && !multiple &&
                         abs(total.x) > threshold && abs(total.x) > abs(total.y)) {
-                        if (total.x > 0) window.previous?.let(latestOnOpen.value)
-                        else window.next?.let(latestOnOpen.value)
+                        if (total.x > 0) gestureWindow?.previous?.let(latestOnOpen.value)
+                        else gestureWindow?.next?.let(latestOnOpen.value)
                     }
                 }
             }
