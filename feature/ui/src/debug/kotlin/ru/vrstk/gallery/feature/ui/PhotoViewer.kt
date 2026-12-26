@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.abs
 import ru.vrstk.gallery.core.domain.ViewerTransform
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -71,7 +72,7 @@ fun PhotoViewer(
                 val gestures = if (window == null) Modifier else Modifier.pointerInput(window) {
                     val threshold = 48.dp.toPx()
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         var total = Offset.Zero
                         var dragged = false
                         var multiple = false
@@ -79,7 +80,9 @@ fun PhotoViewer(
                         val beganAtFit = transform.scale <= 1f
                         var canceled = false
                         do {
-                            val event = awaitPointerEvent()
+                            // Claim drag movement before the tap recognizer sees the Main pass.
+                            // Otherwise its consumption can cancel navigation on later gestures.
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
                             if (event.changes.any { it.isConsumed && it.position != it.previousPosition }) {
                                 canceled = true
                                 break
