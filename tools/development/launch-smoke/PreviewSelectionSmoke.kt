@@ -27,6 +27,9 @@ fun main() {
     verify(selection.move(middle, newProjection, 1, c).window == null)
     verify(selection.move(ViewerState(), projection, 1, b).window == null)
     // Resolve neighbors from the current window on every step, in both directions.
+    verify(selection.pageCount == 3)
+    verify(selection.position(a) == 0 && selection.position(b) == 1 && selection.position(c) == 2)
+    verify(selection.position(absent) == -1)
     var repeated = first
     repeat(20) {
         for (expected in listOf(b, c)) {
@@ -34,6 +37,7 @@ fun main() {
             verify(neighbor == expected)
             repeated = selection.move(repeated, projection, 1, checkNotNull(neighbor))
             verify(repeated.window?.current == expected)
+            verify(selection.position(checkNotNull(repeated.window).current) == listOf(a,b,c).indexOf(expected))
         }
         verify(repeated.window?.next == null)
         for (expected in listOf(b, a)) {
@@ -41,6 +45,7 @@ fun main() {
             verify(neighbor == expected)
             repeated = selection.move(repeated, projection, 1, checkNotNull(neighbor))
             verify(repeated.window?.current == expected)
+            verify(selection.position(checkNotNull(repeated.window).current) == listOf(a,b,c).indexOf(expected))
         }
         verify(repeated.window?.previous == null)
     }
