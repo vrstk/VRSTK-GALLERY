@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
@@ -51,8 +52,6 @@ fun PhotoViewer(
             // Stable pager for the entire scoped selection. Only the three authorized
             // slots may render; the pager never receives the full asset list.
             val pager = rememberPagerState(initialPage = position, pageCount = { pageCount })
-            val latestOnOpen = rememberUpdatedState(onOpen)
-            val latestWindow = rememberUpdatedState(window)
             var transform by remember(window.current) { mutableStateOf(ViewerTransform()) }
             var viewport by remember(window.current) { mutableStateOf(IntSize.Zero) }
             var aspect by remember(window.current) { mutableStateOf<Double?>(null) }
@@ -65,23 +64,26 @@ fun PhotoViewer(
                     viewport.width, viewport.height, aspect)
             }
             val latestSetScale = rememberUpdatedState<(Float, Offset) -> Unit> { target, anchor -> setScale(target, anchor) }
-            val transformState = rememberTransformableState { zoom, pan, _ ->
+            val transformState = rememberTransformableState { centroid, zoom, pan, _ ->
                 if (aspect != null) {
-                    transform = transform.change(zoom, pan.x, pan.y, 0f, 0f,
+                    val anchor = if (centroid.isSpecified) centroid else Offset(viewport.width / 2f, viewport.height / 2f)
+                    transform = transform.change(zoom, pan.x, pan.y,
+                        anchor.x - viewport.width / 2f, anchor.y - viewport.height / 2f,
                         viewport.width, viewport.height, aspect)
                 }
             }
             // External navigation (buttons/slideshow) and settled gestures share
             // the same validated neighbor transition. Restart on authorized position.
+            // Capture window and callback together; never mix a stale page index with a new window.
             LaunchedEffect(pager, position, window) {
-                if (pager.currentPage != position) pager.scrollToPage(position)
+                if (pager.currentPage != position || pager.settledPage != position) pager.scrollToPage(position)
                 snapshotFlow { pager.settledPage }.collect { page ->
                     val target = when (page) {
-                        position - 1 -> latestWindow.value.previous
-                        position + 1 -> latestWindow.value.next
+                        position - 1 -> window.previous
+                        position + 1 -> window.next
                         else -> null
                     }
-                    if (target != null) latestOnOpen.value(target)
+                    if (target != null) onOpen(target)
                     else if (page != position) pager.scrollToPage(position)
                 }
             }
